@@ -17,12 +17,13 @@ nav{gap:38px;font-size:15px;font-weight:700}
 .copy{position:relative;z-index:1;padding:30px 0}
 .eyebrow{font:700 13px/1.3 var(--type);letter-spacing:.08em;text-transform:uppercase}
 h1,h2,h3,p{margin:0}
-h1{font-size:clamp(76px,7.5vw,108px);line-height:.99;letter-spacing:-.084em;font-weight:950;margin:22px 0 30px}
+h1{font-size:clamp(76px,7.5vw,108px);line-height:.99;letter-spacing:-.084em;font-weight:950;margin:20px 0 24px}
 .mark{display:inline-block;position:relative;white-space:nowrap}
 .mark:before{position:absolute;content:"";z-index:-1;inset:19% -4% -6% -2%;background:var(--acid);transform:rotate(-2deg);border-radius:4px}
 p{font:500 18px/1.53 var(--display);color:#3b393e;letter-spacing:-.24px}
 .hero-description{font-size:clamp(18px,1.4vw,21px);max-width:530px;width:97%}
-.buttons{gap:17px;margin-top:32px}
+.hero-example{margin-top:14px;padding-left:13px;border-left:3px solid var(--purple);max-width:510px;font-size:clamp(15px,1.2vw,18px);line-height:1.5}
+.buttons{gap:17px;margin-top:24px}
 .model{position:relative;isolation:isolate;min-width:0}
 .model:after{content:"";position:absolute;inset:3% -5%;z-index:-1;background:radial-gradient(#43365e55 1px,transparent 1.3px) center/15px 15px;mask-image:radial-gradient(ellipse,#000 42%,transparent 72%)}
 #machine{width:104%;height:auto;display:block;cursor:grab;touch-action:pan-y;margin-left:-2%}

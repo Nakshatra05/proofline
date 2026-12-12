@@ -20,6 +20,7 @@ const demoCurrency=entry.searchParams.get('demo')
 const openDemo=Object.hasOwn(markets,demoCurrency)
 const initial=(currency='usd')=>({rows:sample(),currency,source:'Sample data',inv:null,token:null})
 let state,online=null,view='Overview',filter='',query='',page=0,a,credits,counts,customer,net,busy=false,destroyChart,noticeTimer
+let backgroundStatus
 const cache='proofline-3'
 try{state=JSON.parse(sessionStorage.getItem(cache));audit(state.rows,state.currency)}catch{state=initial(openDemo?demoCurrency:'usd')}
 function save(){
@@ -262,8 +263,10 @@ function newBatch(){
 }
 document.addEventListener('click',async e=>{
  const button=e.target.closest('[data-act]')
- if(!button||busy)return
+ if(!button)return
  const [act,id]=button.dataset.act.split(':')
+ if(backgroundStatus)await backgroundStatus
+ if(busy)return
  switch(act){
  case 'Overview':case 'Conversations':case 'Invoice':navigate(act);break
  case 'workspace':workspace();break
@@ -336,7 +339,9 @@ render()
 function sync(){
  const inv=state.inv
  if(!busy&&online&&!drawer.open&&!document.hidden&&view==='Invoice'&&inv&&!inv.sim&&
-  (state.reviewShared||inv.status==='open'||inv.metered!==counts.verified||!inv.settlement?.gross))transact('status',null,true)
+  (state.reviewShared||inv.status==='open'||inv.metered!==counts.verified||!inv.settlement?.gross)){
+  backgroundStatus=transact('status',null,true).finally(()=>{backgroundStatus=null})
+ }
 }
 window.addEventListener('focus',sync)
 drawer.addEventListener('close',sync)

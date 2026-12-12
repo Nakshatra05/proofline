@@ -34,6 +34,6 @@ test('buyer statement labels draft and simulated amounts accurately', () => {
   assert.doesNotMatch(draft, /Stripe reconciliation/)
 
   const simulated = buyerStatement(batch, { sim: true, status: 'paid', credits: [] }, markets.eur)
-  assert.match(simulated, /Local simulation/)
+  assert.match(simulated, /Offline preview/)
   assert.doesNotMatch(simulated, /Stripe reconciliation/)
 })

@@ -18,7 +18,7 @@ export function buyerStatement(audit, invoice, buyer) {
   const remaining = verified - credits.length
   const paid = invoice?.status === 'paid'
   const state = !invoice ? 'Draft estimate' : paid ? 'Paid' : 'Awaiting payment'
-  const mode = !invoice ? 'Invoice preview' : invoice.sim ? 'Local simulation' : 'Stripe sandbox'
+  const mode = !invoice ? 'Invoice preview' : invoice.sim ? 'Offline preview' : 'Stripe sandbox'
   const balance = audit.total - creditAmount
   const meter = invoice?.metered
 

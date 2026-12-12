@@ -41,7 +41,7 @@ function calc(){
 }
 const status=r=>credits.has(r.id)?'credited':r.status
 const charge=r=>status(r)==='verified'?a.rate:0
-const mode=()=>online===null?'Connecting':state.inv?.sim?'Simulation':online?'Stripe sandbox':'Offline demo'
+const mode=()=>online===null?'Connecting':state.inv?.sim?'Offline preview':online?'Stripe sandbox':'Offline preview'
 function header(){
  $('#head').innerHTML=`<a class="brand" href="/"><img src="/logo.svg" alt="">Proofline</a>
  <nav>${['Overview','Conversations','Invoice'].map((t,j)=>btn(t,i(['dashboard','chat','invoice'][j])+t,view===t?'active':'')).join('')}</nav>
@@ -149,7 +149,7 @@ function rules(){
  <div class="box"><h4>${i('spark')} Verify the outcome</h4><p>A small English naïve Bayes classifier scores the final reply. Negation and question checks can veto a positive score. We also require a successful action, no human handoff and a unique case in this batch.</p></div>
  <div class="box"><h4>${i('invoice')} Collect in local currency</h4><p>Pick a US, UK or German contract. Proofline reports usage to Stripe Billing, creates one itemized invoice and checks the payment before showing net proceeds.</p></div>
  <div class="box"><h4>${i('retry')} Reopen a paid case</h4><p>Issue a credit note, refund the original currency and reverse one unit of usage. A second attempt on the same case cannot create another credit in this run.</p></div>
- <p>${online?'Stripe sandbox uses test funds only.':'Simulation only. No Stripe requests or funds.'} Sample records are fictional. Only import synthetic test data. This browser tab holds the current batch.</p>${btn('Invoice','Review invoice '+i('arrow'),'primary wide')}`)
+ <p>${online?'This workspace uses Stripe test funds.':'Stripe operations require a connection.'} This browser tab holds the current batch.</p>${btn('Invoice','Review invoice '+i('arrow'),'primary wide')}`)
 }
 
 function settlement(inv){
@@ -197,18 +197,18 @@ function invoicePage(){
  <div class="aside"><article class="card">
  <h2>${i(paid?'shield':'card',20)} ${paid?'Payment received':inv?'Collect payment':'Issue invoice'}</h2>
  ${!inv?`<p>${online?'Send '+num(n)+' units to Stripe Billing and finalize a '+state.currency.toUpperCase()+' sandbox invoice. No email is sent.':'Preview locally without creating any Stripe objects or moving money.'}</p>
- ${btn('issue',(online?'Create Stripe invoice':'Simulate invoice')+i('arrow'),'primary wide',!n||online===null||state.conflicts?.length?'disabled':'')}`:paid?`
- <p>${sim?'Simulated payment.':'Stripe confirmed '+money(inv.paid)+'.'} ${credits.size?credits.size+(credits.size===1?' credit issued.':' credits issued.'):'Reopen a paid case to reverse exactly one unit.'}</p>
+ ${btn('issue',(online?'Create Stripe invoice':'Prepare invoice preview')+i('arrow'),'primary wide',!n||online===null||state.conflicts?.length?'disabled':'')}`:paid?`
+ <p>${sim?'Payment preview completed.':'Stripe confirmed '+money(inv.paid)+'.'} ${credits.size?credits.size+(credits.size===1?' credit issued.':' credits issued.'):'Reopen a paid case to reverse exactly one unit.'}</p>
  ${eligible?btn('confirm:'+eligible.id,'Reopen #'+eligible.id+' & refund '+money(a.rate),'wide'):''}
  ${btn('Conversations','Choose another case '+i('right'),'plain')}`:`
- <p>Use a test Visa ending in 4242${sim?' to simulate the payment.':' or open the Stripe-hosted invoice to pay manually.'}</p>
- ${btn('pay',i('card')+(sim?'Simulate payment':'Pay '+money(a.total)+' with test Visa'),'primary wide')}
+ <p>${sim?'Preview the paid state of this invoice.':'Use a test Visa ending in 4242 or open the Stripe-hosted invoice to pay manually.'}</p>
+ ${btn('pay',i('card')+(sim?'Preview payment':'Pay '+money(a.total)+' with test Visa'),'primary wide')}
  ${link(inv.url,'Open hosted invoice')}`}
  ${inv&&!sim?btn('status',i('retry',15)+' Refresh from Stripe','plain refresh'):''}
  <div id="error" role="alert"></div></article>
  ${buyerReviews(inv,eligible)}
  ${paid?`<article class="card"><h2>${i('building',19)} Seller settlement</h2>${settlement(inv)}</article>`:''}
- <article class="card trace"><h2>${i('code',20)} ${inv?.sim?'Simulation log':'Billing trail'}</h2>
+ <article class="card trace"><h2>${i('code',20)} Billing trail</h2>
  <p>${num(n)} verified · ${num(total-n)} excluded before billing</p>
  ${inv&&!inv.sim?meterPanel(inv):''}
  ${inv&&!inv.sim?Object.entries({'Billing meter':inv.meter,'Usage event':inv.event,Customer:inv.customer,Invoice:inv.id,Payment:inv.settlement?.intent,Charge:inv.settlement?.charge,'Audit SHA-256':inv.hash}).filter(([,v])=>v).map(([k,v])=>`<div>${k}<code>${esc(v)}</code></div>`).join(''):`<p>${inv?'No Stripe objects created.':'The audit locks when you issue the invoice. Only totals and a digest go to Stripe alongside the sample buyer details.'}</p>`}</article>
@@ -258,9 +258,9 @@ async function transact(op,row,silent=false){
  let error
  try{
   if(prev?.sim||(!prev&&online===false)){
-   if(op==='issue')state.inv={sim:true,id:'local',number:'Simulation',credits:[],status:'open'}
+   if(op==='issue')state.inv={sim:true,id:'local',number:'Invoice preview',credits:[],status:'open'}
    if(op==='pay')prev.status='paid'
-   if(op==='reopen'&&!credits.has(row))prev.credits.push({row,id:'Simulated credit',amount:a.rate})
+   if(op==='reopen'&&!credits.has(row))prev.credits.push({row,id:'Credit preview',amount:a.rate})
   }else{
    if(!state.token){state.token=(await api({op:'start'})).token;save()}
    state.inv=await api({op,token:state.token,rows:state.rows,currency:state.currency,invoice:prev?.id,row})
@@ -389,7 +389,7 @@ document.addEventListener('click',async e=>{
  case 'choose':$('#file').click();break
  case 'new':newBatch();break
  case 'reset':state=initial(state.currency);save();navigate('Overview');break
- case 'confirm':modal('Reopen case #'+id,`<p>${esc(a.rows.find(r=>r.id===id)?.subject)}</p><div class="box">${pair('Current net',money(net))}${pair('Refund to original card',money(a.rate))}${pair('New net',money(net-a.rate))}</div><p>${state.inv.sim?'This reversal is simulated.':'This creates a Stripe sandbox credit note and refund, and subtracts one unit from the usage meter.'}</p>${btn('reopen:'+id,'Confirm refund '+i('retry'),'primary wide')}`);break
+ case 'confirm':modal('Reopen case #'+id,`<p>${esc(a.rows.find(r=>r.id===id)?.subject)}</p><div class="box">${pair('Current net',money(net))}${pair('Refund to original card',money(a.rate))}${pair('New net',money(net-a.rate))}</div><p>${state.inv.sim?'This opens a preview of the refund.':'This creates a Stripe sandbox credit note and refund, and subtracts one unit from the usage meter.'}</p>${btn('reopen:'+id,'Confirm refund '+i('retry'),'primary wide')}`);break
  case 'issue':case 'pay':case 'reopen':case 'status':await transact(act,id)
  }
 })

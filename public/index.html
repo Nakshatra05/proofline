@@ -40,7 +40,7 @@
           <a href="/review?example=1" class="button">Try as buyer <span data-icon="arrow"></span></a>
           <button id="watch" class="button">
             <svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><path d="M4 2L18 10 4 18Z" fill="currentColor" stroke="currentColor" stroke-linejoin="round" stroke-width="2"/></svg>
-            Watch demo
+            Watch walkthrough
           </button>
         </div>
       </div>
@@ -117,7 +117,7 @@
         <div>
           <p class="eyebrow">Interactive invoice example</p>
           <h2 id="example-title">From ticket to settlement.</h2>
-          <p>Price the same 976 verified resolutions under a US, UK, or German buyer contract. Simulate a reopened case to see one refund and one fewer billable resolution.</p>
+          <p>Price the same 976 verified resolutions under a US, UK, or German buyer contract. Preview a reopened case to see how the refund changes the bill and the usage count.</p>
           <fieldset class="markets">
             <legend>Buyer currency</legend>
             <label><input type="radio" name="currency" value="usd" checked><span>USD</span></label>
@@ -133,7 +133,7 @@
           <div><span id="receipt-units-label">Verified × $1.25</span><b id="receipt-verified">976</b></div>
           <hr>
           <div>Invoice paid <b id="receipt-paid">$1,220.00</b></div>
-          <label class="receipt-toggle"><input type="checkbox" name="reopened" aria-labelledby="reopen-label"> <span id="reopen-label">Simulate a reopened case</span> <b id="receipt-credit">$0.00</b></label>
+          <label class="receipt-toggle"><input type="checkbox" name="reopened" aria-labelledby="reopen-label"> <span id="reopen-label">Preview a reopened case</span> <b id="receipt-credit">$0.00</b></label>
           <div>Remaining billable resolutions <b id="receipt-remaining">976</b></div>
           <hr>
           <div class="sum">Net billed <output id="receipt-net">$1,220.00</output></div>
@@ -154,7 +154,7 @@
           </div>
           <div>
             <dt><span class="symbol" data-icon="invoice" aria-hidden="true"></span> Invoicing and payments</dt>
-            <dd><p>Proofline uses the same audited count on a one-time invoice, such as <strong>976 × $1.25 = $1,220.00</strong>. The buyer can use Stripe’s hosted invoice page to pay and download the PDF. The sandbox also offers a test Visa in the app.</p><a href="https://docs.stripe.com/invoicing/hosted-invoice-page">Stripe hosted invoices ↗</a></dd>
+            <dd><p>Proofline uses the same audited count on a one-time invoice, such as <strong>976 × $1.25 = $1,220.00</strong>. Stripe’s hosted invoice page gives buyers a place to pay and download the PDF.</p><a href="https://docs.stripe.com/invoicing/hosted-invoice-page">Stripe hosted invoices ↗</a></dd>
           </div>
           <div>
             <dt><span class="symbol" data-icon="lock" aria-hidden="true"></span> Invoice metadata</dt>
@@ -166,7 +166,7 @@
           </div>
           <div>
             <dt><span class="symbol" data-icon="building" aria-hidden="true"></span> Balance transactions</dt>
-            <dd><p>For the India-based vendor in the demo, Proofline reads the charge and refund balance transactions to display the <strong>conversion rate, Stripe fees, and net balance impact</strong>. The buyer sees their local invoice amount while the seller can reconcile the balance in rupees.</p><a href="https://docs.stripe.com/api/balance_transactions/object">Stripe balance transactions ↗</a></dd>
+            <dd><p>Proofline reads the charge and refund balance transactions to display the <strong>conversion rate, Stripe fees, and net balance impact</strong>. The buyer sees their local invoice amount while the seller can reconcile the impact in the currency of their Stripe balance.</p><a href="https://docs.stripe.com/api/balance_transactions/object">Stripe balance transactions ↗</a></dd>
           </div>
         </dl>
       </div>
@@ -179,27 +179,27 @@
         <p>Vendors that sell AI support by the resolved case can use Proofline to prepare invoices. Their finance teams can trace a charge back to the support evidence when an overseas buyer questions it.</p>
       </details>
       <details>
-        <summary>What data can I try?</summary>
-        <p>The workspace starts with a fictional retailer’s 1,355 conversations. You can also import up to 2,000 synthetic English-language records. Use the JSON template in the import dialog to see the format.</p>
+        <summary>How do I bring in support records?</summary>
+        <p>Connect an authorized Zendesk workspace to read ticket audit histories, or import up to 2,000 English-language records in a JSON batch. The import dialog includes a record template.</p>
       </details>
       <details>
         <summary>How does Proofline interpret the customer’s reply?</summary>
-        <p>The demo uses a small English text classifier. It checks for clear confirmation and flags uncertain or negative replies. The backend action and handoff checks also have to pass before a case qualifies.</p>
+        <p>An English text classifier checks for clear confirmation and flags uncertain or negative replies. The backend action and handoff checks also have to pass before a case qualifies.</p>
       </details>
       <details>
         <summary>Can I test whether evidence has changed?</summary>
         <p>Yes. Open an issued invoice, select <strong>Verify audit against Stripe</strong>, then select <strong>Test a changed reply</strong>. Proofline edits a temporary copy and compares its fingerprint with the original.</p>
       </details>
       <details>
-        <summary>Does the sandbox move real money?</summary>
-        <p>Every payment and refund here uses Stripe test funds and fictional buyers. Your active batch stays in the current browser tab. Stripe sandbox records remain available to the account owner.</p>
+        <summary>Which payment environment is connected?</summary>
+        <p>This workspace connects to Stripe’s sandbox for test payments and refunds. Your in-progress batch stays in the current tab. Stripe records remain available to the account owner.</p>
       </details>
     </section>
 
     <section class="closing" aria-labelledby="closing-title">
       <div class="bound closing-inner">
-        <div><h2 id="closing-title">Try one complete billing run</h2><p>Inspect the evidence, pay the test invoice, and reopen a case to see the refund and meter change.</p></div>
-        <a class="button" href="/app">Open the sandbox <span data-icon="arrow"></span></a>
+        <div><h2 id="closing-title">Review your first billing run.</h2><p>Audit the support outcomes, issue an invoice, and trace any approved credit through the billing record.</p></div>
+        <a class="button" href="/app">Open workspace <span data-icon="arrow"></span></a>
       </div>
     </section>
   </main>
@@ -207,13 +207,17 @@
   <footer>
     <div class="bound top">
       <a href="/" class="brand"><img src="/logo.svg" alt="">Proofline</a>
-      <a href="#main">Back to top ↑</a>
+      <div class="footer-links">
+        <a href="https://github.com/Nakshatra05/proofline" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+        <a href="https://x.com/Naksh005" target="_blank" rel="noopener noreferrer">@Naksh005 ↗</a>
+        <a href="#main">Back to top ↑</a>
+      </div>
     </div>
   </footer>
   <dialog id="tour" aria-label="Proofline animated walkthrough">
     <canvas width="1440" height="810" aria-label="Animated example from a sandbox run"></canvas>
     <div class="player"><button id="pause">Pause</button><input type="range" min="0" max="60" step=".1" value="0" aria-label="Video position"><span>0:00</span><button id="close">Close</button></div>
-    <div class="player-footer"><a href="/app?demo=usd">Inspect the case from this demo ↗</a></div>
+    <div class="player-footer"><a href="/app?demo=usd">Inspect the case in the workspace ↗</a></div>
   </dialog>
   <script type="module" src="/player.js"></script>
 </body>

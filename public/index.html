@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Proofline — Verified billing for AI support</title>
+<meta name="description" content="Verify AI support resolutions, bill international customers with Stripe, and refund reopened cases.">
+<meta name="theme-color" content="#fffdf6">
+<link rel="icon" href="/logo.svg"><link rel="preload" href="/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/brand.css"><link rel="stylesheet" href="/home.css"><script type="module" src="/scene.js"></script></head>
+<body class="home">
+<header><div class="bound top"><a href="/" class="brand"><img src="/logo.svg" alt="">Proofline</a>
+<nav><a href="#how">How it works</a><a href="#stripe">Stripe integration</a><a href="#faq">FAQ</a></nav>
+<a class="button dark" href="/app">Open app <span data-icon="external"></span></a></div></header>
+<main>
+<section class="hero bound">
+<div class="copy">
+<div class="eyebrow"><span class="asterisk">✳</span> OUTCOME BILLING FOR AI SUPPORT</div>
+<h1>Bill only for<br><span class="mark">real fixes.</span></h1>
+<p>Turn verified AI support resolutions into Stripe invoices. If a case reopens, refund the customer in their own currency.</p>
+<div class="buttons"><a href="/app" class="button lime">Open dashboard <span data-icon="arrow"></span></a><button id="watch" class="button"><svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><path d="M4 2L18 10 4 18Z" fill="#151515" stroke="#151515" stroke-linejoin="round" stroke-width="2"/></svg> Watch demo</button></div>
+</div>
+<div class="model"><canvas id="machine" width="1200" height="1120" aria-label="Interactive 3D billing machine turning a conversation into a verified receipt. Drag to rotate." tabindex="0"></canvas>
+<button id="spin" aria-label="Rotate billing machine"><span data-icon="retry"></span> Rotate</button></div>
+</section>
+<div class="rail"><div class="bound"><span><b>✳</b> Usage meters</span><span><b>✳</b> Invoicing</span><span><b>✳</b> Credit notes</span><span><b>✳</b> Refunds</span><span><b>✳</b> FX reconciliation</span></div></div>
+<section id="how" class="bound block">
+<div class="eyebrow">01 / HOW IT WORKS</div>
+<h2>Follow a single charge.</h2>
+<div class="triptych">
+<article><div class="symbol" data-icon="chat"></div><h3>Check the fix</h3><p>A successful backend action and a clear customer confirmation count as one resolution. Retries and handoffs stay off the bill.</p>
+<div class="sample"><q>I can log in again. Thanks!</q><strong>✓ Access restored</strong></div></article>
+<article><div class="symbol" data-icon="invoice"></div><h3>Bill once</h3><p>Send verified usage to Stripe, then invoice the buyer at their contract rate. A fingerprint ties the invoice to its evidence.</p>
+<div class="sample"><span>1 verified resolution</span><strong>+ $1.25 USD</strong></div></article>
+<article><div class="symbol" data-icon="retry"></div><h3>Reverse a reopen</h3><p>If the fix fails later, reopen the case. Proofline issues a credit note, refunds the original card and reverses one metered unit.</p>
+<div class="sample"><span>Case reopened</span><strong>− $1.25 USD</strong></div></article>
+</div></section>
+<section id="stripe"><div class="bound split block">
+<div><div class="eyebrow">02 / STRIPE INTEGRATION</div><h2>From ticket to settlement.</h2><p>See what the buyer pays in USD, EUR or GBP and what reaches the seller’s Stripe balance after conversion, fees and refunds.</p><a class="button lime" href="/app">Explore the sample <span data-icon="arrow"></span></a></div>
+<div class="receipt"><div class="receipt-head">Northstar Supply <small>SAMPLE</small></div>
+<div>Conversations <b>1,355</b></div><div>Excluded before billing <b>379</b></div><div>Verified × $1.25 <b>976</b></div><hr><div>Invoice paid <b>$1,220.00</b></div><div>One reopened case <b>−$1.25</b></div><hr><div class="sum">Net billed <b>$1,218.75</b></div></div>
+</div></section>
+<section id="faq" class="bound block"><div class="eyebrow">03 / FAQ</div><h2>Good questions.</h2>
+<details><summary>Who uses Proofline?</summary><p>AI support vendors and their finance teams can review individual charges with overseas buyers. Pick a sample contract for the US, UK or Germany to see its local price.</p></details>
+<details><summary>How does Proofline decide what to bill?</summary><p>A lightweight English text classifier scores the final reply. Uncertain replies, failed backend actions and human handoffs are excluded. Only the first qualifying resolution per case in the batch is billed. This model is illustrative and needs validation on real support data.</p></details>
+<details><summary>Can I check whether evidence has changed?</summary><p>Yes. Open an issued invoice and select Verify audit against Stripe. The app compares the batch against the fingerprint recorded at issuance. You can test a changed reply without touching the original.</p></details>
+<details><summary>Does this move real money?</summary><p>No. This workspace uses Stripe’s sandbox and fictional customers. Use synthetic data only. Closing the browser tab clears your local workspace. Stripe sandbox records remain available to the account owner.</p></details>
+</section></main>
+<footer><div class="bound top"><a href="/" class="brand"><img src="/logo.svg" alt="">Proofline</a><a href="/app">Open dashboard ↗</a></div></footer>
+<dialog id="tour" aria-label="Proofline animated walkthrough"><canvas width="1440" height="810" aria-label="Animated example from a sandbox run"></canvas><div class="player"><button id="pause">Pause</button><input type="range" min="0" max="60" step=".1" value="0" aria-label="Video position"><span>0:00</span><button id="close">Close</button></div></dialog>
+<script type="module" src="/player.js"></script></body></html>

@@ -1,0 +1,11 @@
+node_modules/
+.env
+.env.*
+.vercel/
+public/*.woff2
+public/*-license.txt
+*.log
+.DS_Store
+notes/
+coverage/
+*.mp4

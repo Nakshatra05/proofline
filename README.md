@@ -2,7 +2,7 @@
 
 **Bill only for real fixes.** Proofline lets AI support vendors audit an international buyer’s bill, collect a local-currency payment, and reverse a charge if the fix fails.
 
-[Live product](https://proofline-billing.vercel.app) · [Open dashboard](https://proofline-billing.vercel.app/app) · [Project handoff](CODEX_HANDOFF.md) · [Demo script and submission](SUBMISSION.md)
+[Live product](https://proofline-billing.vercel.app) · [Open dashboard](https://proofline-billing.vercel.app/app)
 
 ## Try a complete sandbox run
 

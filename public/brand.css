@@ -69,3 +69,13 @@ nav button:hover:not(:disabled){background:transparent!important;color:#4d328e!i
 .wait:before{content:"";width:13px;height:13px;border:2px solid var(--acid);border-right-color:transparent;border-radius:50%;animation:rotate .8s linear infinite}
 @keyframes rotate{to{transform:rotate(1turn)}}
 
+.sample-guide{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:16px;margin:0 0 22px;padding:14px 18px;border:2px solid var(--ink);border-radius:12px;background:#e5dcff;box-shadow:var(--shadow)}
+.sample-guide-icon{display:grid;place-items:center;width:42px;height:42px;border:1.5px solid var(--ink);border-radius:9px;background:white;box-shadow:2px 2px var(--ink);transform:rotate(-5deg)}
+.sample-guide h2{font-size:17px}
+.sample-guide p{font-size:13px;color:#494151}
+.sample-guide .primary{white-space:nowrap}
+@media(max-width:600px){
+ .sample-guide{grid-template-columns:auto 1fr;gap:12px;padding:13px 15px;box-shadow:3px 3px var(--ink)}
+ .sample-guide .primary{grid-column:2;justify-self:start;white-space:normal}
+}
+

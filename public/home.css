@@ -80,6 +80,23 @@ dialog canvas{display:block;width:100%;height:auto}
 .player button{border:1.6px solid;border-radius:6px;background:var(--acid);color:var(--ink);font:700 15px DM,sans-serif;padding:7px 13px;cursor:pointer}
 .player span{font:600 14px Space,sans-serif}
 .player button:last-child{background:white}
+.player-footer{border-top:1px solid var(--ink);padding:10px 18px;font-size:14px;font-weight:800}
+.player-footer a{text-decoration:underline;text-underline-offset:4px}
 body:has(dialog[open]){overflow:hidden}
 @media(max-height:630px) and (orientation:landscape){dialog{width:min(95vw,147vh)}}
+
+.markets{display:flex;flex-wrap:wrap;gap:8px;border:0;padding:0;margin:26px 0 0;min-inline-size:0}
+.markets legend{padding:0;margin:0 0 8px;font:650 14px var(--type);color:#e3e0ee}
+.markets label{position:relative;cursor:pointer}
+.markets input{position:absolute;opacity:0;margin:0}
+.markets span{display:grid;place-items:center;min-height:40px;min-width:68px;border:1.5px solid #746d83;border-radius:7px;font:750 15px var(--type)}
+.markets input:checked + span{color:var(--ink);background:var(--purple);border-color:var(--purple);box-shadow:inset 0 -3px 0 #0004}
+.markets input:focus-visible + span,.home :is(button,a,input,canvas):focus-visible{outline:3px solid #8264e8;outline-offset:4px}
+.receipt-head small{white-space:nowrap}
+.receipt{font-variant-numeric:tabular-nums}
+.receipt-toggle{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;font-size:inherit;cursor:pointer}
+.receipt-toggle input{width:19px;height:19px;margin:0;accent-color:var(--ink);cursor:pointer}
+.receipt .sum{background:var(--acid);padding:10px 12px;border:1.5px solid var(--ink);border-radius:8px}
+.receipt .sum output{white-space:nowrap}
+@media(max-width:420px){.receipt{width:100%;transform:none}.receipt-head{flex-wrap:wrap}.receipt-toggle{font-size:13px}}
 

@@ -9,6 +9,7 @@ test('fixture totals and international pricing in minor units',()=>{
   const a=audit(batch,currency)
   assert.equal(a.total,value)
   assert.deepEqual(a.counts,{verified:976,handoff:169,repeat:113,review:97})
+  assert.equal(a.rows.find(row=>row.id==='8454')?.status,'verified')
  }
 })
 test('one charge per case even if a retry arrives first',()=>{

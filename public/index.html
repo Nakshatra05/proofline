@@ -4,7 +4,7 @@
 <meta name="description" content="Verify AI support resolutions, bill international customers with Stripe, and refund reopened cases.">
 <meta name="theme-color" content="#fffdf6">
 <link rel="icon" href="/logo.svg"><link rel="preload" href="/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/brand.css"><link rel="stylesheet" href="/home.css"><script type="module" src="/scene.js"></script></head>
+<link rel="stylesheet" href="/brand.css"><link rel="stylesheet" href="/home.css"><script type="module" src="/scene.js"></script><script type="module" src="/showcase.js"></script></head>
 <body class="home">
 <header><div class="bound top"><a href="/" class="brand"><img src="/logo.svg" alt="">Proofline</a>
 <nav><a href="#how">How it works</a><a href="#stripe">Stripe integration</a><a href="#faq">FAQ</a></nav>
@@ -22,7 +22,6 @@
 </section>
 <div class="rail"><div class="bound"><span><b>✳</b> Usage meters</span><span><b>✳</b> Invoicing</span><span><b>✳</b> Credit notes</span><span><b>✳</b> Refunds</span><span><b>✳</b> FX reconciliation</span></div></div>
 <section id="how" class="bound block">
-<div class="eyebrow">01 / HOW IT WORKS</div>
 <h2>Follow a single charge.</h2>
 <div class="triptych">
 <article><div class="symbol" data-icon="chat"></div><h3>Check the fix</h3><p>A successful backend action and a clear customer confirmation count as one resolution. Retries and handoffs stay off the bill.</p>
@@ -32,17 +31,36 @@
 <article><div class="symbol" data-icon="retry"></div><h3>Reverse a reopen</h3><p>If the fix fails later, reopen the case. Proofline issues a credit note, refunds the original card and reverses one metered unit.</p>
 <div class="sample"><span>Case reopened</span><strong>− $1.25 USD</strong></div></article>
 </div></section>
-<section id="stripe"><div class="bound split block">
-<div><div class="eyebrow">02 / STRIPE INTEGRATION</div><h2>From ticket to settlement.</h2><p>See what the buyer pays in USD, EUR or GBP and what reaches the seller’s Stripe balance after conversion, fees and refunds.</p><a class="button lime" href="/app">Explore the sample <span data-icon="arrow"></span></a></div>
-<div class="receipt"><div class="receipt-head">Northstar Supply <small>SAMPLE</small></div>
-<div>Conversations <b>1,355</b></div><div>Excluded before billing <b>379</b></div><div>Verified × $1.25 <b>976</b></div><hr><div>Invoice paid <b>$1,220.00</b></div><div>One reopened case <b>−$1.25</b></div><hr><div class="sum">Net billed <b>$1,218.75</b></div></div>
-</div></section>
-<section id="faq" class="bound block"><div class="eyebrow">03 / FAQ</div><h2>Good questions.</h2>
+<section id="stripe"><form class="bound split block" id="receipt-preview">
+<div>
+<h2>From ticket to settlement.</h2>
+<p>Compare three buyer contracts for the same support batch. Reopen a case to see how one refund changes the bill.</p>
+<fieldset class="markets">
+<legend>Buyer currency</legend>
+<label><input type="radio" name="currency" value="usd" checked><span>USD</span></label>
+<label><input type="radio" name="currency" value="gbp"><span>GBP</span></label>
+<label><input type="radio" name="currency" value="eur"><span>EUR</span></label>
+</fieldset>
+<a class="button lime" id="open-sample" href="/app?demo=usd" target="_blank" rel="noopener">Open sample case <span data-icon="external"></span></a>
+</div>
+<div class="receipt">
+<div class="receipt-head"><span id="receipt-buyer">Northstar Supply</span><small>Sample invoice</small></div>
+<div>Conversations <b id="receipt-total">1,355</b></div>
+<div>Excluded before billing <b id="receipt-excluded">379</b></div>
+<div><span id="receipt-units-label">Verified × $1.25</span><b id="receipt-verified">976</b></div>
+<hr>
+<div>Invoice paid <b id="receipt-paid">$1,220.00</b></div>
+<label class="receipt-toggle"><input type="checkbox" name="reopened"> Simulate a reopened case <b id="receipt-credit">$0.00</b></label>
+<hr>
+<div class="sum">Net billed <output id="receipt-net">$1,220.00</output></div>
+</div>
+</form></section>
+<section id="faq" class="bound block"><h2>Frequently asked questions</h2>
 <details><summary>Who uses Proofline?</summary><p>AI support vendors and their finance teams can review individual charges with overseas buyers. Pick a sample contract for the US, UK or Germany to see its local price.</p></details>
 <details><summary>How does Proofline decide what to bill?</summary><p>A lightweight English text classifier scores the final reply. Uncertain replies, failed backend actions and human handoffs are excluded. Only the first qualifying resolution per case in the batch is billed. This model is illustrative and needs validation on real support data.</p></details>
 <details><summary>Can I check whether evidence has changed?</summary><p>Yes. Open an issued invoice and select Verify audit against Stripe. The app compares the batch against the fingerprint recorded at issuance. You can test a changed reply without touching the original.</p></details>
 <details><summary>Does this move real money?</summary><p>No. This workspace uses Stripe’s sandbox and fictional customers. Use synthetic data only. Closing the browser tab clears your local workspace. Stripe sandbox records remain available to the account owner.</p></details>
 </section></main>
 <footer><div class="bound top"><a href="/" class="brand"><img src="/logo.svg" alt="">Proofline</a><a href="/app">Open dashboard ↗</a></div></footer>
-<dialog id="tour" aria-label="Proofline animated walkthrough"><canvas width="1440" height="810" aria-label="Animated example from a sandbox run"></canvas><div class="player"><button id="pause">Pause</button><input type="range" min="0" max="60" step=".1" value="0" aria-label="Video position"><span>0:00</span><button id="close">Close</button></div></dialog>
+<dialog id="tour" aria-label="Proofline animated walkthrough"><canvas width="1440" height="810" aria-label="Animated example from a sandbox run"></canvas><div class="player"><button id="pause">Pause</button><input type="range" min="0" max="60" step=".1" value="0" aria-label="Video position"><span>0:00</span><button id="close">Close</button></div><div class="player-footer"><a href="/app?demo=usd">Inspect the case from this demo ↗</a></div></dialog>
 <script type="module" src="/player.js"></script></body></html>

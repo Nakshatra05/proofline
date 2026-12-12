@@ -12,10 +12,14 @@ const ib=(act,key,title)=>btn(act,i(key),'icon',`aria-label="${title}" title="${
 const pill=(key,title=labels[key])=>`<span class="pill ${key}"><em></em>${esc(title)}</span>`
 const pair=(k,v)=>`<div class="pair"><span>${k}</span><strong>${v}</strong></div>`
 const link=(url,text)=>/^https:\/\/([a-z0-9-]+\.)*stripe\.com\//i.test(url)?`<a target="_blank" rel="noopener noreferrer" href="${esc(url)}">${text} ${i('external',14)}</a>`:''
+const demoCase='8454'
+const entry=new URL(location.href)
+const demoCurrency=entry.searchParams.get('demo')
+const openDemo=Object.hasOwn(markets,demoCurrency)
 const initial=(currency='usd')=>({rows:sample(),currency,source:'Sample data',inv:null,token:null})
 let state,online=null,view='Overview',filter='',query='',page=0,a,credits,counts,customer,net,busy=false,destroyChart,noticeTimer
 const cache='proofline-3'
-try{state=JSON.parse(sessionStorage.getItem(cache));audit(state.rows,state.currency)}catch{state=initial()}
+try{state=JSON.parse(sessionStorage.getItem(cache));audit(state.rows,state.currency)}catch{state=initial(openDemo?demoCurrency:'usd')}
 function save(){
  try{sessionStorage.setItem(cache,JSON.stringify(state))}catch{toast('Storage full. Keep this page open until export.')}
 }
@@ -46,10 +50,19 @@ function render(){
  $('#app').innerHTML=`<div class="intro"><div><h1>${view==='Overview'?'Billing overview':view==='Invoice'?'Invoice & settlement':'Conversations'}</h1>
  <div class="context">${btn('workspace',i('building',16)+customer.name+i('down',14),'plain')}<b></b>${i('calendar',15)} ${dates}</div></div>
  <div class="actions">${btn('import',i('upload')+'Import usage')}${view==='Invoice'?btn('new',i('plus')+'New batch','primary'):btn('Invoice',(state.inv?'View invoice':'Review invoice')+i('arrow'),'primary')}</div></div>
- ${view==='Overview'?'<div class="explain">'+i('spark',17)+'<span>Only verified AI support resolutions are billed. Reopened cases get a refund.</span>'+btn('rules','How it works '+i('right',14),'plain')+'</div>'+overview():''}${view==='Invoice'?invoicePage():ledger()}
+ ${view==='Overview'?overviewLead()+overview():''}${view==='Invoice'?invoicePage():ledger()}
  <footer><span>${i('shield',15)} ${esc(state.source)} · ${num(a.rows.length)} conversations</span>${btn('help','How billing works '+i('right',14),'plain')}</footer>`
  if(view==='Overview')destroyChart=plot($('#chart'),a.rows,a.rate,v=>money(v),date,credits)
  if(view!=='Invoice')table()
+}
+function overviewLead(){
+ if(state.source==='Sample data')return `<section class="sample-guide" aria-labelledby="sample-guide-title">
+ <span class="sample-guide-icon">${i('shield',23)}</span>
+ <div><h2 id="sample-guide-title">Follow case #${demoCase} from fix to invoice</h2>
+ <p>See the action that restored access, the customer’s reply and the billing decision.</p></div>
+ ${btn('row:'+demoCase,'Inspect sample case '+i('arrow'),'primary')}
+ </section>`
+ return `<div class="explain">${i('spark',17)}<span>Only verified AI support resolutions are billed. Reopened cases get a refund.</span>${btn('rules','How it works '+i('right',14),'plain')}</div>`
 }
 function overview(){
  return `<section class="grid">
@@ -80,7 +93,7 @@ function table(){
  <div class="row pages"><span>${n?page*size+1:0}–${Math.min(n,(page+1)*size)} of ${num(n)}</span><div class="actions">${btn('prev',i('left',15),'icon','aria-label="Previous page" '+(!page?'disabled':''))}${btn('next',i('right',15),'icon','aria-label="Next page" '+((page+1)*size>=n?'disabled':''))}</div></div>`
 }
 function modal(title,html){
- drawer.innerHTML=`<div class="row modalhead"><h2>${title}</h2>${ib('close','close','Close')}</div><div class="inside">${html}</div>`
+ drawer.innerHTML=`<div class="row modalhead"><h2 id="drawer-title">${title}</h2>${ib('close','close','Close')}</div><div class="inside">${html}</div>`
  if(!drawer.open)drawer.showModal()
  drawer.scrollTop=0
 }
@@ -96,7 +109,7 @@ function detail(id){
  <div class="box"><h4>${i('shield')} Billing decision</h4><p>${reasons[s]}</p>
  ${r.prior?btn('row:'+r.prior,'Open original #'+r.prior+i('right'),'plain'):''}
  ${c?pair('Credit note',esc(c.id))+pair('Reversal',money(c.amount)):''}</div>
- ${s==='verified'&&state.inv?.status==='paid'?btn('confirm:'+id,'Reopen & refund '+money(a.rate),'primary wide'):btn('Invoice','View invoice '+i('arrow'),'primary wide')}`)
+ ${s==='verified'&&state.inv?.status==='paid'?btn('confirm:'+id,'Reopen & refund '+money(a.rate),'primary wide'):btn('Invoice',(state.inv?'View invoice':'Review invoice')+' '+i('arrow'),'primary wide')}`)
 }
 const modelText=m=>`<p>${m.positive?'Positive confirmation':m.blocked?'Ambiguous or negative reply':'Insufficient confirmation'} · model score ${m.score}/100</p>`
 function workspace(){
@@ -264,6 +277,14 @@ $('#file').onchange=async e=>{
 }
 drawer.onclick=e=>{if(e.target===drawer&&e.clientX<drawer.getBoundingClientRect().left)drawer.close()}
 render()
+if(openDemo){
+ entry.searchParams.delete('demo')
+ history.replaceState(history.state,'',entry)
+ if(state.source==='Sample data'){
+  save()
+  detail(demoCase)
+ }
+}
 try{
  const res=await fetch('/api/billing')
  online=(await res.json()).enabled===true

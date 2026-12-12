@@ -27,8 +27,19 @@ function run(){
  playing=true
  handle=requestAnimationFrame(tick)
 }
-document.querySelector('#watch').onclick=()=>{dialog.showModal();current=0;paint();run()}
+document.querySelector('#watch').onclick=()=>{
+ dialog.showModal()
+ current=0
+ paint()
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches)stop()
+ else run()
+}
 dialog.onclose=stop
 dialog.querySelector('#close').onclick=()=>dialog.close()
-range.oninput=()=>{current=Number(range.value);start=performance.now()-current*1000;paint()}
+range.oninput=()=>{
+ current=Number(range.value)
+ start=performance.now()-current*1000
+ paint()
+ if(current===60)stop()
+}
 play.onclick=()=>playing?stop():run()

@@ -6,7 +6,7 @@
 
 ## Try a complete sandbox run
 
-1. Open the dashboard in a fresh tab. The default US contract charges $1.25 per verified case. Switch buyers for GBP or EUR before issuance.
+1. On the landing page, compare USD, GBP and EUR under **From ticket to settlement**. **Open sample case** opens #8454 with that contract in a fresh tab. Opening the dashboard directly defaults to the US contract at $1.25 per verified case.
 2. Inspect #8454, #8451 and #8450. Review the evidence, duplicate reference and ambiguous text. You can edit a reply before billing. Use an unchanged sample for the numbers below.
 3. Select **Review invoice → Create Stripe invoice**. The app reports usage, creates an invoice item for the verified quantity, finalizes the invoice and exposes the hosted invoice and PDF.
 4. Choose **Pay $1,220.00 with test Visa**. The server attaches a sandbox payment method. Alternatively, pay the hosted invoice using a Stripe test card. Never enter real payment details.
@@ -18,7 +18,7 @@
 Use Node 24 and npm. From the repository root run
 
 ```sh
-npm install
+npm ci
 npm run build
 npm test
 npm start

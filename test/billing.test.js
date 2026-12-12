@@ -35,7 +35,7 @@ test('live keys cannot initiate requests',()=>{
  assert.throws(()=>stripeClient('sk_live_example'))
  assert.throws(()=>stripeClient(''))
 })
-function fixture(){
+function fixture({interruptUsage=false}={}){
  let time=1797058000000
  const notes=[],usage=[],cache=new Map()
  let invoice
@@ -50,9 +50,18 @@ function fixture(){
   else if(path==='customers')r={id:'cus_123'}
   else if(path==='invoices')r=invoice={id:'in_123',customer:fields.customer,created:Math.floor(time/1000),currency:fields.currency,metadata:{meter:fields['metadata[meter]'],proofline_run:fields['metadata[proofline_run]'],audit_sha256:fields['metadata[audit_sha256]']},lines:{data:[{id:'il_123'}]}}
   else if(path==='invoiceitems'){invoice.total=fields.quantity*fields.unit_amount_decimal;r={id:'ii_1'}}
-  else if(path==='billing/meter_events'){usage.push(fields['payload[value]']);r={}}
+  else if(path==='billing/meter_events'){
+   if(interruptUsage&&fields['payload[value]']===-1){
+    interruptUsage=false
+    throw Error('Meter write interrupted')
+   }
+   usage.push(fields['payload[value]']);r={}
+  }
   else if(path==='invoices/in_123/finalize'){invoice.status='open';r=invoice}
-  else if(path==='invoices/in_123')r=invoice
+  else if(path==='invoices/in_123'){
+   for(const [field,value] of Object.entries(fields??{}))invoice.metadata[field.slice(9,-1)]=value
+   r=invoice
+  }
   else if(path==='payment_methods/pm_card_visa/attach')r={id:'pm_123'}
   else if(path==='invoices/in_123/pay'){invoice.status='paid';invoice.amount_paid=invoice.total;r=invoice}
   else if(path.startsWith('invoice_payments?'))r={data:[]}
@@ -61,6 +70,9 @@ function fixture(){
    invoice.post_payment_credit_notes_amount=fields.refund_amount
    r={id:'cn_123',status:'issued',metadata:{row_hash:fields['metadata[row_hash]']},amount:fields.refund_amount,refunds:[{refund:'re_123'}]}
    notes.push(r)
+  }else if(path==='credit_notes/cn_123'){
+   notes[0].metadata.proofline_meter_event=fields['metadata[proofline_meter_event]']
+   r=notes[0]
   }else throw Error(path)
   if(key)cache.set(key,r)
   return r
@@ -104,4 +116,48 @@ test('tampered evidence, wrong session, expiry and malformed invoice references 
  await assert.rejects(f.run({...b,op:'pay',rows}),/does not match/)
  f.expire()
  await assert.rejects(f.run({...b,op:'pay'}),/expired/)
+})
+test('a buyer can report one paid case and see the vendor credit without gaining refund access',async()=>{
+ const f=fixture(),b=await input(f),row='8454'
+ await f.run({...b,op:'issue'})
+ await assert.rejects(f.run({...b,op:'review_link',row}),/Pay the invoice/)
+ await f.run({...b,op:'pay'})
+ await assert.rejects(f.run({...b,op:'review_link',row:'8453'}),/Only verified/)
+ const {review}=await f.run({...b,op:'review_link',row})
+ const buyer={review,op:'buyer_status'}
+ const initial=await f.run(buyer)
+ assert.equal(initial.state,'ready')
+ assert.equal(initial.row,row)
+ assert.equal(initial.unitAmount,125)
+ assert.doesNotMatch(JSON.stringify(initial),/Olivia Bennett|I can log in again|cus_123|in_123|proofline_run/)
+ await assert.rejects(f.run({...buyer,review:review.replace('.8454.','.8452.')}),/invalid/)
+ await assert.rejects(f.run({...b,op:'reopen',row,token:review}),/Invalid session/)
+ const requests=await Promise.all([f.run({...buyer,op:'buyer_request'}),f.run({...buyer,op:'buyer_request'})])
+ assert.ok(requests.every(result=>result.state==='requested'))
+ assert.equal(f.notes.length,0)
+ assert.equal(f.calls.filter(call=>call.path==='invoices/in_123'&&call.fields).length,1)
+ assert.deepEqual((await f.run({...b,op:'status'})).reviews,[row])
+ await f.run({...b,op:'reopen',row})
+ const credited=await f.run(buyer)
+ assert.equal(credited.state,'credited')
+ assert.equal(credited.creditAmount,125)
+ assert.equal(credited.net,250)
+ assert.equal(credited.metered,credited.remaining)
+ assert.equal((await f.run({...buyer,op:'buyer_request'})).state,'credited')
+ f.expire()
+ await assert.rejects(f.run(buyer),/expired/)
+})
+test('an interrupted usage correction is retryable after the credit without issuing a second refund',async()=>{
+ const f=fixture({interruptUsage:true}),b=await input(f),row='8454'
+ await f.run({...b,op:'issue'})
+ await f.run({...b,op:'pay'})
+ await assert.rejects(f.run({...b,op:'reopen',row}),/interrupted/)
+ const partial=await f.run({...b,op:'status'})
+ assert.equal(partial.credits[0].usageRecorded,false)
+ assert.equal(partial.metered,3)
+ const complete=await f.run({...b,op:'reopen',row})
+ assert.equal(complete.credits[0].usageRecorded,true)
+ assert.equal(complete.metered,2)
+ assert.equal(f.notes.length,1)
+ assert.deepEqual(f.usage,[3,-1])
 })

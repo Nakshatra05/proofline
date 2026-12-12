@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <title>Buyer review · Proofline</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="stylesheet" href="/brand.css">
+  <link rel="stylesheet" href="/review.css">
+  <script type="module" src="/review.js"></script>
+</head>
+<body>
+  <header>
+    <div class="review-wrap review-nav">
+      <a class="brand" href="/"><img src="/logo.svg" alt="">Proofline</a>
+      <span class="review-mode">Stripe sandbox</span>
+    </div>
+  </header>
+  <main class="review-wrap">
+    <h1>Buyer review</h1>
+    <p id="review-status" role="status">Opening the shared case…</p>
+    <p id="review-error" role="alert" hidden></p>
+    <div id="review-case" hidden>
+      <div class="case-intro">
+        <div>
+          <p id="buyer-name"></p>
+          <h2 id="case-name"></h2>
+          <p id="invoice-name"></p>
+        </div>
+        <strong id="unit-price"></strong>
+      </div>
+      <div class="review-grid">
+        <section class="review-card">
+          <h3>Why this case was billed</h3>
+          <ul>
+            <li>The action to fix the problem succeeded.</li>
+            <li>The customer confirmed the fix.</li>
+            <li>The AI completed the case without a human handoff.</li>
+            <li>This was the first verified fix for this case.</li>
+          </ul>
+        </section>
+        <section class="review-card">
+          <h3>Invoice impact</h3>
+          <dl>
+            <div><dt>Original payment</dt><dd id="original"></dd></div>
+            <div><dt>Credit for this case</dt><dd id="credit"></dd></div>
+            <div class="review-net"><dt>Invoice net after credits</dt><dd id="net"></dd></div>
+            <div id="meter-row" hidden><dt>Stripe usage</dt><dd id="usage"></dd></div>
+          </dl>
+        </section>
+      </div>
+      <section class="review-actions" aria-labelledby="report-title">
+        <div>
+          <h3 id="report-title">Did the problem come back?</h3>
+          <p id="report-text">Send this case to the vendor for refund review.</p>
+        </div>
+        <button id="report" type="button">Report a reopened case</button>
+      </section>
+    </div>
+    <button id="refresh-review" type="button" hidden>Refresh status</button>
+  </main>
+</body>
+</html>

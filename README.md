@@ -27,9 +27,10 @@ The sample also includes a UK buyer at £1.00 per verified resolution and a Germ
 2. Choose **Open sample case** to inspect #8454 under the selected contract. In the ledger, #8451 shows a duplicate and #8450 shows an uncertain reply.
 3. Choose **Review invoice**, then **Create Stripe invoice**. Confirm that the app shows a Stripe sandbox invoice, its payment action, and the hosted invoice link.
 4. Pay with the in-app test Visa or use a Stripe test card on the hosted invoice. Review the seller balance section for conversion, fees, and the net proceeds recorded by Stripe.
-5. Choose **Reopen #8454 & refund**, then confirm the credit. Check the original invoice, the credit note, the lower net amount, and the revised count under **Usage reconciliation**. Choose **Refresh from Stripe** if the meter summary is pending.
-6. Choose **Verify audit against Stripe**, then **Test a changed reply**. The dashboard compares the original fingerprint to a temporary edited copy.
-7. Open **Buyer statement** on the invoice to review and download a print-ready summary of the usage, exclusions, credits, and reconciliation. The export includes aggregate figures and omits the conversation contents.
+5. In **Buyer review**, choose **Share case #8454 with buyer**, then **Open buyer view**. In that tab, select **Report a reopened case**. The buyer sees the verification checks for the one case and the invoice impact.
+6. Back on the invoice, close the share dialog and open **Review case #8454** when it appears. Choose **Approve refund** and confirm the credit. Refresh the buyer tab to see the result, and check that **Usage reconciliation** reaches 975 units in both views.
+7. Choose **Verify audit against Stripe**, then **Test a changed reply**. The dashboard compares the original fingerprint to a temporary edited copy.
+8. Open **Buyer statement** on the invoice to review and download a print-ready summary of the usage, exclusions, credits, and reconciliation. The export includes aggregate figures and omits the conversation contents.
 
 Every transaction in the demo uses Stripe test funds and fictional buyers.
 
@@ -38,6 +39,7 @@ Every transaction in the demo uses Stripe test funds and fictional buyers.
 - **Billing Meters** record the verified usage for each sandbox customer. Proofline sends a positive aggregate event at issuance and a separate negative event after a paid case reopens. It reads Stripe’s asynchronous meter summaries to compare posted usage with the local count. [Stripe meter summaries](https://docs.stripe.com/api/billing/meter-event-summary/list)
 - **Invoicing and payments** use the same audited count to create a one-time invoice line at the contract rate. Proofline finalizes the invoice and exposes Stripe’s hosted invoice link and PDF. The dashboard can also attach a sandbox Visa for the demo. [Stripe hosted invoice page](https://docs.stripe.com/invoicing/hosted-invoice-page)
 - **Invoice metadata** stores the audit’s SHA-256 fingerprint. It covers the evidence, decisions, contract currency, and unit price. Comparing fingerprints detects changes after issuance. The verification applies to the data used for the bill.
+- **Buyer review** uses a signed link for one paid case. Stripe invoice metadata holds the request so both browser tabs can read it. The buyer can request a review. Only the signed vendor billing session can issue the credit. Links expire with that billing session, and the buyer view omits conversation contents.
 - **Credit notes and refunds** reverse one unit on a paid invoice and return the original amount to the buyer. Proofline uses idempotency keys so retrying the same operation within a sandbox session reuses the existing Stripe write. [Stripe credit notes](https://docs.stripe.com/invoicing/dashboard/credit-notes)
 - **Balance transactions** show the buyer payment’s conversion, Stripe fees, and refund impact in the seller’s balance currency when the entries are available. [Stripe balance transactions](https://docs.stripe.com/api/balance_transactions/object)
 

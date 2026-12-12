@@ -4,7 +4,7 @@ import handler from './api/billing.js'
 createServer(async(req,res)=>{
  const path=new URL(req.url,'http://localhost').pathname
  if(path==='/api/billing')return handler(req,res)
- const file=path==='/'?'/index.html':path==='/app'?'/app.html':path
+ const file=path==='/'?'/index.html':path==='/app'?'/app.html':path==='/review'?'/review.html':path
  const type={js:'text/javascript',html:'text/html',css:'text/css',svg:'image/svg+xml',json:'application/json',woff2:'font/woff2'}[file.split('.').pop()]
  if(type&&/^\/[a-z0-9-]+\.[a-z0-9]+$/.test(file)){
   try{

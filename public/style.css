@@ -183,3 +183,7 @@ footer{font-size:11px;flex-wrap:wrap;gap:8px}.bill,.aside .card,.inside{padding:
 .statement-body dl div:last-child { font-weight:750 }
 .statement-body dd { margin:0; font-variant-numeric:tabular-nums; text-align:right; white-space:nowrap }
 .statement-body .statement-note { margin-top:16px; font-size:13px }
+.buyer-requests .pair { margin-top:10px; font-size:14px }
+.review-link-label { display:block; margin:16px 0 6px; font-weight:750 }
+.review-link { width:100%; min-height:40px; padding:8px; border:1.5px solid var(--ink); border-radius:7px; background:white }
+.review-open { display:flex; min-height:42px; margin:14px 0 0; border:1.5px solid var(--ink); border-radius:7px; box-shadow:3px 3px var(--ink); background:var(--acid); color:var(--ink); font-weight:800 }

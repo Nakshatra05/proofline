@@ -1,7 +1,10 @@
 import {createHmac,createHash,randomUUID,timingSafeEqual} from 'node:crypto'
-import {audit,markets} from './public/audit.js'
+import {audit,markets,rates} from './public/audit.js'
 const eventName='proofline_verified_v1'
+const sessionLength=12*3600000
 const sha=s=>createHash('sha256').update(s).digest('hex')
+const reviewKey=row=>'pl_review_'+sha(row).slice(0,24)
+const invoiceId=/^in_[A-Za-z0-9]+$/
 export class Problem extends Error{
  constructor(message,status=400){super(message);this.status=status}
 }
@@ -25,7 +28,7 @@ export function stripeClient(key){
  }
 }
 export function service(key,call,now=Date.now){
- const sign=value=>createHmac('sha256',key).update('proofline-v1:'+value).digest('hex')
+ const sign=(value,scope='proofline-v1')=>createHmac('sha256',key).update(scope+':'+value).digest('hex')
  function start(){
   const id=randomUUID()+'.'+now()
   return id+'.'+sign(id)
@@ -33,7 +36,7 @@ export function service(key,call,now=Date.now){
  function verify(token){
   const [id,time,mac,...rest]=String(token).split('.')
   if(rest.length||!id||!/^\d{13}$/.test(time)||!/^[a-f0-9]{64}$/.test(mac)||!timingSafeEqual(Buffer.from(sign(id+'.'+time)),Buffer.from(mac)))throw new Problem('Invalid session. Start a new batch.',403)
-  if(now()-Number(time)>12*3600000)throw new Problem('Session expired. Start a new batch.',403)
+  if(now()-Number(time)>sessionLength)throw new Problem('Session expired. Start a new batch.',403)
   return id
  }
  async function meter(){
@@ -49,8 +52,56 @@ export function service(key,call,now=Date.now){
   await call('billing/meter_events',{event_name:eventName,identifier,'payload[stripe_customer_id]':customer,'payload[value]':value},'usage-'+identifier)
   return identifier
  }
+ async function issuedCredits(invoice){
+  if(!invoice.post_payment_credit_notes_amount)return []
+  const {data}=await call('credit_notes?limit=100&invoice='+invoice.id)
+  return data.filter(credit=>credit.status==='issued')
+ }
+ async function meterTotal(invoice){
+  try{
+   const start=Math.floor(invoice.created/60)*60
+   const end=(Math.floor(now()/60000)+1)*60
+   const path='billing/meters/'+invoice.metadata.meter+'/event_summaries'
+   const summary=await call(path+'?customer='+invoice.customer+'&start_time='+start+'&end_time='+end)
+   if(summary.data.length)return summary.data.reduce((sum,item)=>sum+Number(item.aggregated_value),0)
+  }catch{ /* Stripe aggregates usage asynchronously. */ }
+  return null
+ }
+ async function buyerReview(body){
+  const [invoiceRef,row,expiry,mac,...rest]=String(body.review).split('.')
+  const scope=[invoiceRef,row,expiry].join('.')
+  if(rest.length||!invoiceId.test(invoiceRef)||!/^[A-Za-z0-9_-]{1,40}$/.test(row)||!/^\d{13}$/.test(expiry)||
+    !/^[a-f0-9]{64}$/.test(mac)||!timingSafeEqual(Buffer.from(sign(scope,'proofline-buyer-v1')),Buffer.from(mac))){
+   throw new Problem('This buyer review link is invalid.',403)
+  }
+  if(now()>Number(expiry))throw new Problem('This review link has expired. Ask the vendor for a new link.',403)
+  let invoice=await call('invoices/'+invoiceRef)
+  const {currency}=invoice
+  if(invoice.status!=='paid'||!invoice.metadata?.proofline_run||!Object.hasOwn(rates,currency)||invoice.amount_paid!==invoice.total){
+   throw new Problem('This invoice is unavailable for buyer review.',403)
+  }
+  const notes=await issuedCredits(invoice)
+  const credit=notes.find(note=>note.metadata?.row_hash===sha(row))
+  const request=reviewKey(row)
+  if(body.op==='buyer_request'&&!credit&&invoice.metadata[request]!=='open'){
+   const requestCount=Object.keys(invoice.metadata).filter(key=>key.startsWith('pl_review_')).length
+   if(requestCount>=40)throw new Problem('This invoice has reached its buyer review limit.',409)
+   invoice=await call('invoices/'+invoiceRef,{['metadata['+request+']']:'open'},'buyer-'+sha(invoiceRef+'.'+row))
+  }
+  const unitAmount=rates[currency]
+  const creditedAmount=notes.reduce((sum,note)=>sum+note.amount,0)
+  const corrected=notes.filter(note=>note.amount===unitAmount&&note.metadata?.row_hash).length
+  return {
+   row,currency,unitAmount,buyer:markets[currency].name,invoiceNumber:invoice.number,
+   state:credit?'credited':invoice.metadata[request]==='open'?'requested':'ready',
+   creditAmount:credit?.amount??0,paid:invoice.amount_paid,net:invoice.amount_paid-creditedAmount,
+   remaining:invoice.total/unitAmount-corrected,metered:credit?await meterTotal(invoice):null
+  }
+ }
  async function run(body){
   if(body.op==='start')return {token:start()}
+  if(body.op==='buyer_status'||body.op==='buyer_request')return buyerReview(body)
+  if(!['issue','pay','reopen','status','review_link'].includes(body.op))throw new Problem('Unknown action.')
   const id=verify(body.token)
   let a
   try{a=audit(body.rows,body.currency)}catch(e){throw new Problem(e.message)}
@@ -77,31 +128,40 @@ export function service(key,call,now=Date.now){
    await post('invoices/'+draft.id+'/finalize',{auto_advance:false},'final')
    invoice=await call('invoices/'+draft.id)
   }else{
-   if(!/^in_[A-Za-z0-9]+$/.test(body.invoice))throw new Problem('Invalid invoice.')
+   if(!invoiceId.test(body.invoice))throw new Problem('Invalid invoice.')
    invoice=await call('invoices/'+body.invoice)
   }
   if(invoice.metadata?.proofline_run!==id||invoice.metadata.audit_sha256!==hash||invoice.total!==a.total||invoice.currency!==a.currency)throw new Problem('Invoice does not match the signed session and usage.',403)
+  if(body.op==='review_link'){
+   if(invoice.status!=='paid'||invoice.amount_paid!==a.total)throw new Problem('Pay the invoice before sharing a case for review.')
+   if(!a.rows.some(row=>row.id===body.row&&row.status==='verified'))throw new Problem('Only verified resolutions can be shared.')
+   const expiresAt=Number(body.token.split('.')[1])+sessionLength
+   const scope=[invoice.id,body.row,expiresAt].join('.')
+   return {review:scope+'.'+sign(scope,'proofline-buyer-v1'),expiresAt}
+  }
   if(body.op==='pay'&&invoice.status==='open'){
    const method=await post('payment_methods/pm_card_visa/attach',{customer:invoice.customer},'attach')
    invoice=await post('invoices/'+invoice.id+'/pay',{payment_method:method.id},'pay')
   }
-  const credits=async()=> (await call('credit_notes?limit=100&invoice='+invoice.id)).data.filter(c=>c.status==='issued')
-  let notes=invoice.post_payment_credit_notes_amount?await credits():[]
+  let notes=await issuedCredits(invoice)
   if(body.op==='reopen'){
    if(invoice.status!=='paid'||invoice.amount_paid!==a.total)throw new Problem('Pay the invoice before reopening a case.')
    if(!a.rows.some(r=>r.id===body.row&&r.status==='verified'))throw new Problem('Only verified resolutions can be credited.')
    const rowKey=sha(body.row)
-   const existing=notes.find(c=>c.metadata.row_hash===rowKey)
-   if(!existing){
+   let credit=notes.find(c=>c.metadata?.row_hash===rowKey)
+   if(!credit){
     if(notes.length>=50)throw new Problem('Batch credit limit reached.')
-    await post('credit_notes',{invoice:invoice.id,reason:'order_change',memo:'Resolution reopened · '+rowKey.slice(0,10),
+    credit=await post('credit_notes',{invoice:invoice.id,reason:'order_change',memo:'Resolution reopened · '+rowKey.slice(0,10),
      'lines[0][type]':'invoice_line_item','lines[0][invoice_line_item]':invoice.lines.data[0].id,'lines[0][quantity]':1,
      refund_amount:a.rate,'metadata[row_hash]':rowKey},'credit-'+rowKey)
    }
-   await record(invoice.customer,-1,ref+'-reverse-'+rowKey)
-   notes=await credits()
+   if(!credit.metadata?.proofline_meter_event){
+    const adjustment=await record(invoice.customer,-1,ref+'-reverse-'+rowKey)
+    await post('credit_notes/'+credit.id,{'metadata[proofline_meter_event]':adjustment},'credit-meter-'+rowKey)
+   }
+   invoice=await call('invoices/'+invoice.id)
+   notes=await issuedCredits(invoice)
   }
-  if(!['issue','pay','reopen','status'].includes(body.op))throw new Problem('Unknown action.')
   let settlement
   if(invoice.status==='paid'){
    try{
@@ -116,17 +176,13 @@ export function service(key,call,now=Date.now){
     }
    }catch{ /* Payment is authoritative even if the asynchronous balance entry is pending. */ }
   }
-  let metered=null
-  try{
-   const start=Math.floor(invoice.created/60)*60
-   const end=(Math.floor(now()/60000)+1)*60
-   const summary=await call('billing/meters/'+invoice.metadata.meter+'/event_summaries?customer='+invoice.customer+'&start_time='+start+'&end_time='+end)
-   if(summary.data.length)metered=summary.data.reduce((sum,s)=>sum+Number(s.aggregated_value),0)
-  }catch{ /* The usage summary can lag a successful write. */ }
+  const metered=await meterTotal(invoice)
   const ids=new Map(a.rows.map(r=>[sha(r.id),r.id]))
   return {id:invoice.id,number:invoice.number,status:invoice.status,customer:invoice.customer,meter:invoice.metadata.meter,
    event:sha(ref).slice(0,32),hash,settlement,metered,amount:invoice.total,paid:invoice.amount_paid,url:invoice.hosted_invoice_url,pdf:invoice.invoice_pdf,
-   credits:notes.map(c=>({id:c.id,row:ids.get(c.metadata.row_hash),amount:c.amount,refund:c.refunds?.[0]?.refund,pdf:c.pdf}))}
+   reviews:a.rows.filter(r=>r.status==='verified'&&invoice.metadata[reviewKey(r.id)]==='open').map(r=>r.id),
+   credits:notes.map(c=>({id:c.id,row:ids.get(c.metadata?.row_hash),amount:c.amount,refund:c.refunds?.[0]?.refund,
+    pdf:c.pdf,usageRecorded:!!c.metadata?.proofline_meter_event}))}
  }
  return {run}
 }

@@ -2,6 +2,7 @@ import {sample,normalize,audit,labels,reasons,markets,rates,classify} from './au
 import {plot,ring,colors} from './charts.js'
 import {icon as i} from './icons.js'
 import {buyerStatement,standaloneStatement} from './statement.js'
+import {api} from './billing-client.js'
 const $=s=>document.querySelector(s)
 const drawer=$('#drawer')
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
@@ -101,6 +102,8 @@ function modal(title,html){
 function detail(id){
  const r=a.rows.find(row=>row.id===id),s=status(r)
  const c=state.inv?.credits.find(x=>x.row===id)
+ const paid=state.inv?.status==='paid'&&s==='verified'
+ const requested=state.inv?.reviews?.includes(id)
  modal('Conversation #'+id,`<div class="row">${pill(s)}<strong>${money(charge(r))}</strong></div>
  <h3>${esc(r.subject)}</h3><p>${esc(r.name)} · ${r.caseId} · ${date(r.time)}, ${r.time.slice(11,16)} UTC</p>
  <div class="box"><h4>${i('spark')} Resolution evidence</h4>
@@ -110,7 +113,9 @@ function detail(id){
  <div class="box"><h4>${i('shield')} Billing decision</h4><p>${reasons[s]}</p>
  ${r.prior?btn('row:'+r.prior,'Open original #'+r.prior+i('right'),'plain'):''}
  ${c?pair('Credit note',esc(c.id))+pair('Reversal',money(c.amount)):''}</div>
- ${s==='verified'&&state.inv?.status==='paid'?btn('confirm:'+id,'Reopen & refund '+money(a.rate),'primary wide'):btn('Invoice',(state.inv?'View invoice':'Review invoice')+' '+i('arrow'),'primary wide')}`)
+ ${paid&&requested?'<div class="box"><h4>Buyer requested a review</h4><p>The buyer reported that the problem came back.</p></div>':''}
+ ${paid?btn('confirm:'+id,(requested?'Approve refund ':'Reopen & refund ')+money(a.rate),'primary wide'):btn('Invoice',(state.inv?'View invoice':'Review invoice')+' '+i('arrow'),'primary wide')}
+ ${paid&&!state.inv.sim?btn('share-review:'+id,'Share buyer review link '+i('external',15),'wide'):''}`)
 }
 const modelText=m=>`<p>${m.positive?'Positive confirmation':m.blocked?'Ambiguous or negative reply':'Insufficient confirmation'} · model score ${m.score}/100</p>`
 function workspace(){
@@ -137,6 +142,19 @@ function settlement(inv){
  return `${pair('Charge converted',money(g.amount,g.currency))}${g.fx?pair('Stripe FX rate','1 '+state.currency.toUpperCase()+' = '+g.fx+' '+g.currency.toUpperCase()):''}
  ${pair('Processing fees',money(g.fee,g.currency))}${rows.map(r=>pair('Refund impact',money(r.balance.net,g.currency))).join('')}
  ${settled?pair('Net balance impact',money(adjusted,g.currency)):pending}<p>${esc(g.status)} · ${esc(g.id)}</p>`
+}
+function buyerReviews(inv,eligible){
+ if(inv?.status!=='paid'||inv.sim)return ''
+ const requests=inv.reviews??[]
+ return `<article class="card buyer-requests">
+ <h2>${i('chat',20)} Buyer review</h2>
+ <p>Share a link to the evidence and charge for one case. If the buyer reports a reopened issue, review it here before approving a refund.</p>
+ ${state.reviewShared&&!requests.length?'<p class="muted">No buyer requests yet.</p>':''}
+ ${requests.map(row=>credits.has(row)
+  ?pair('Case #'+esc(row),pill('credited','Credit issued'))
+  :btn('row:'+row,'Review case #'+esc(row)+' '+i('arrow',15),'wide')).join('')}
+ ${eligible?btn('share-review:'+eligible.id,'Share case #'+esc(eligible.id)+' with buyer '+i('external',15),'wide'):''}
+ </article>`
 }
 function invoicePage(){
  const inv=state.inv, paid=inv?.status==='paid', sim=inv?.sim||!online, n=a.counts.verified, total=a.rows.length
@@ -167,6 +185,7 @@ function invoicePage(){
  ${link(inv.url,'Open hosted invoice')}`}
  ${inv&&!sim?btn('status',i('retry',15)+' Refresh from Stripe','plain refresh'):''}
  <div id="error" role="alert"></div></article>
+ ${buyerReviews(inv,eligible)}
  ${paid?`<article class="card"><h2>${i('building',19)} Seller settlement</h2>${settlement(inv)}</article>`:''}
  <article class="card trace"><h2>${i('code',20)} ${inv?.sim?'Simulation log':'Billing trail'}</h2>
  <p>${num(n)} verified · ${num(total-n)} excluded before billing</p>
@@ -187,21 +206,33 @@ function csv(){
  const rows=filtered().map(r=>[r.id,r.caseId,r.time,r.name,r.subject,status(r),r.model.score,state.currency,charge(r),state.inv?.id||''])
  exportData('audit.csv','id,case_id,closed_utc,customer,subject,outcome,model_score,currency,net_minor,invoice_id\r\n'+rows.map(r=>r.map(field).join(',')).join('\r\n'),'text/csv')
 }
-async function api(body){
- const res=await fetch('/api/billing',{method:'POST',headers:{'Content-Type':'application/json','X-Proofline':'1'},body:JSON.stringify(body)})
- const data=await res.json()
- if(!res.ok)throw Error(data.error||'Request failed. Please retry.')
- return data
+async function shareReview(row){
+ busy=true
+ try{
+  const {review,expiresAt}=await api({op:'review_link',invoice:state.inv.id,token:state.token,rows:state.rows,currency:state.currency,row})
+  const url=new URL('/review',location.origin)
+  url.hash=review
+  state.reviewShared=true
+  save()
+  const expiry=new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'}).format(expiresAt)
+  modal('Share case #'+esc(row),`<p>The buyer can see the verification checks and charge for this case and report that the problem returned. The link contains access to this case and expires ${esc(expiry)}.</p>
+  <label class="review-link-label" for="review-link">Buyer review link</label>
+  <input class="review-link" id="review-link" type="url" value="${esc(url.href)}" readonly>
+  <a class="review-open" href="${esc(url.href)}" target="_blank" rel="noopener noreferrer">Open buyer view ${i('external',15)}</a>
+  ${btn('copy-review','Copy link','wide')}`)
+ }catch(error){toast(error.message)}
+ finally{busy=false}
 }
 async function transact(op,row,silent=false){
  if(busy||(!online&&!state.inv?.sim&&op!=='issue'))return
  busy=true
  drawer.close()
  const prev=state.inv
+ const retryingUsage=op==='reopen'&&prev?.credits.some(c=>c.row===row)
  if(!silent){
   document.querySelectorAll('button').forEach(b=>b.disabled=true)
   $('#toast').classList.add('wait')
-  toast(({issue:'Preparing invoice…',reopen:'Issuing credit…',status:'Checking payment…',pay:'Confirming payment…'})[op])
+  toast(({issue:'Preparing invoice…',reopen:retryingUsage?'Retrying the usage update…':'Issuing credit…',status:'Checking payment…',pay:'Confirming payment…'})[op])
  }
  let error
  try{
@@ -216,13 +247,15 @@ async function transact(op,row,silent=false){
   save()
  }catch(e){error=e.message}
  finally{busy=false;$('#toast').classList.remove('wait')}
- if(silent&&(error||(state.inv?.status===prev?.status&&state.inv?.metered===prev?.metered&&!!state.inv?.settlement?.gross===!!prev?.settlement?.gross)))return
+ if(silent&&(error||(state.inv?.status===prev?.status&&state.inv?.metered===prev?.metered&&
+  state.inv?.credits.length===prev?.credits.length&&JSON.stringify(state.inv?.reviews??[])===JSON.stringify(prev?.reviews??[])&&
+  !!state.inv?.settlement?.gross===!!prev?.settlement?.gross)))return
  if(op!=='status'&&!error)navigate('Invoice')
  else render()
  if(error){
   toast(error)
   if($('#error'))$('#error').textContent=error
- }else toast(({issue:'Invoice ready',pay:'Payment confirmed',reopen:'Case reopened. One unit credited.',status:state.inv.status==='paid'?'Payment confirmed':'Invoice refreshed'})[op])
+ }else toast(({issue:'Invoice ready',pay:'Payment confirmed',reopen:retryingUsage?'Usage correction sent to Stripe.':'Case reopened. One unit credited.',status:state.inv.status==='paid'?'Payment confirmed':'Invoice refreshed'})[op])
 }
 function newBatch(){
  modal('Start a new batch?',`<p>This replaces the current tab’s audit with fresh sample data. Existing Stripe objects remain in the sandbox. Download your current record first if needed.</p>${btn('json','Download current record','wide')}${btn('reset','Start new batch','primary wide')}`)
@@ -250,6 +283,13 @@ document.addEventListener('click',async e=>{
  case 'clear':query=filter='';page=0;render();break
  case 'prev':case 'next':page+=act==='prev'?-1:1;table();break
  case 'csv':csv();break
+ case 'share-review':await shareReview(id);break
+ case 'copy-review':{
+  const field=$('#review-link')
+  try{await navigator.clipboard.writeText(field.value);toast('Buyer link copied')}
+  catch{field.select();toast('Buyer link selected for copying')}
+  break
+ }
  case 'statement':modal('Buyer statement',buyerStatement(a,state.inv,customer)+btn('statement-download','Download statement '+i('download'),'primary wide'));break
  case 'statement-download':exportData('buyer-statement.html',standaloneStatement(buyerStatement(a,state.inv,customer)),'text/html;charset=utf-8');break
  case 'json':exportData('record.json',JSON.stringify({customer,currency:state.currency,invoice:state.inv,rows:a.rows},null,2),'application/json');break
@@ -295,18 +335,22 @@ try{
 render()
 function sync(){
  const inv=state.inv
- if(!busy&&online&&!drawer.open&&!document.hidden&&view==='Invoice'&&inv&&!inv.sim&&(inv.status==='open'||inv.metered!==counts.verified||!inv.settlement?.gross))transact('status',null,true)
+ if(!busy&&online&&!drawer.open&&!document.hidden&&view==='Invoice'&&inv&&!inv.sim&&
+  (state.reviewShared||inv.status==='open'||inv.metered!==counts.verified||!inv.settlement?.gross))transact('status',null,true)
 }
 window.addEventListener('focus',sync)
+drawer.addEventListener('close',sync)
 setInterval(sync,12000)
 
 
 function meterPanel(inv){
  const matches=inv.metered===counts.verified
+ const retries=matches?[]:inv.credits.filter(credit=>credit.row&&credit.usageRecorded===false)
  return `<section class="meter">
  <h4>${i('shield')} Usage reconciliation</h4>
  ${pair('Proofline units',num(counts.verified))}${pair('Stripe meter',inv.metered==null?'Pending':num(inv.metered))}
  ${matches?pill('paid','Counts match'):pill('open','Awaiting reconciliation')}
+ ${retries.map(credit=>btn('reopen:'+credit.row,'Retry usage for case #'+esc(credit.row),'wide')).join('')}
  ${btn('verify','Verify audit against Stripe '+i('arrow',15),'wide')}
  </section>`
 }

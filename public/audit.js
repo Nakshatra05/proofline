@@ -39,7 +39,17 @@ export function normalize(input){
   if(![r.id,r.caseId].every(x=>/^[A-Za-z0-9_-]{1,40}$/.test(x))||ids.has(r.id)||typeof r.success!=='boolean'||typeof r.handoff!=='boolean'||!/^(19|20)\d\d-\d\d-\d\dT.*Z$/.test(r.time)||!Number.isFinite(Date.parse(r.time)))fail()
   ids.add(r.id)
   const {id,caseId,subject,name,time,reply,action,success,handoff}=r
-  return {id,caseId,subject,name,time:new Date(time).toISOString(),reply,action,success,handoff}
+  const result={id,caseId,subject,name,time:new Date(time).toISOString(),reply,action,success,handoff}
+  if(r.source){
+   const {provider,mode,workspace,ticket,status,actionAt,confirmedAt,reopenedAt,proof}=r.source
+   const validTime=value=>value===null||(typeof value==='string'&&/^\d{4}-\d\d-\d\dT.*Z$/.test(value)&&Number.isFinite(Date.parse(value)))
+   if(provider!=='zendesk'||!['live','example'].includes(mode)||typeof workspace!=='string'||!/^[a-z0-9][a-z0-9-]{0,61}$/.test(workspace)||
+    typeof ticket!=='string'||!/^[1-9]\d{0,15}$/.test(ticket)||caseId!=='ZD-'+ticket||
+    !['new','open','pending','hold','solved','closed'].includes(status)||![actionAt,confirmedAt,reopenedAt].every(validTime)||
+    typeof proof!=='string'||!/^[a-f0-9]{64}$/.test(proof))fail()
+   result.source={provider,mode,workspace,ticket,status,actionAt,confirmedAt,reopenedAt,proof}
+  }
+  return result
  })
 }
 export function audit(input,currency='usd'){
@@ -47,7 +57,8 @@ export function audit(input,currency='usd'){
  const seen=new Map(), counts={verified:0,handoff:0,repeat:0,review:0}
  const rows=normalize(input).sort((a,b)=>a.time.localeCompare(b.time)||a.id.localeCompare(b.id)).map(r=>{
   const model=classify(r.reply), prior=seen.get(r.caseId)
-  const status=r.handoff?'handoff':prior?'repeat':!r.success||!model.positive?'review':'verified'
+  const sourceOpen=r.source&&(!['solved','closed'].includes(r.source.status)||r.source.reopenedAt)
+  const status=r.handoff?'handoff':prior?'repeat':!r.success||!model.positive||sourceOpen?'review':'verified'
   if(status==='verified')seen.set(r.caseId,r.id)
   counts[status]++
   return {...r,model,prior,status}

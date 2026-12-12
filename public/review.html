@@ -15,11 +15,12 @@
   <header>
     <div class="review-wrap review-nav">
       <a class="brand" href="/"><img src="/logo.svg" alt="">Proofline</a>
-      <span class="review-mode">Stripe sandbox</span>
+      <span class="review-mode" id="review-mode">Stripe sandbox</span>
     </div>
   </header>
   <main class="review-wrap">
     <h1>Buyer review</h1>
+    <p id="preview-note" hidden>Explore a preloaded invoice and credit. This example does not send a review request or create a Stripe transaction.</p>
     <p id="review-status" role="status">Opening the shared case…</p>
     <p id="review-error" role="alert" hidden></p>
     <div id="review-case" hidden>

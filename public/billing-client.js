@@ -5,6 +5,6 @@ export async function api(body) {
     body: JSON.stringify(body),
   })
   const data = await response.json()
-  if (!response.ok) throw Error(data.error || 'Request failed. Please retry.')
+  if (!response.ok) throw Object.assign(Error(data.error || 'Request failed. Please retry.'), { cases: data.cases })
   return data
 }

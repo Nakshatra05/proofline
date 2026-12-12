@@ -21,6 +21,7 @@ const openDemo=Object.hasOwn(markets,demoCurrency)
 const initial=(currency='usd')=>({rows:sample(),currency,source:'Sample data',inv:null,token:null})
 let state,online=null,view='Overview',filter='',query='',page=0,a,credits,counts,customer,net,busy=false,destroyChart,noticeTimer
 let backgroundStatus
+let zendeskConnection={available:false,workspace:null}
 const cache='proofline-3'
 try{state=JSON.parse(sessionStorage.getItem(cache));audit(state.rows,state.currency)}catch{state=initial(openDemo?demoCurrency:'usd')}
 function save(){
@@ -53,10 +54,19 @@ function render(){
  $('#app').innerHTML=`<div class="intro"><div><h1>${view==='Overview'?'Billing overview':view==='Invoice'?'Invoice & settlement':'Conversations'}</h1>
  <div class="context">${btn('workspace',i('building',16)+customer.name+i('down',14),'plain')}<b></b>${i('calendar',15)} ${dates}</div></div>
  <div class="actions">${btn('import',i('upload')+'Import usage')}${view==='Invoice'?btn('new',i('plus')+'New batch','primary'):btn('Invoice',(state.inv?'View invoice':'Review invoice')+i('arrow'),'primary')}</div></div>
- ${view==='Overview'?overviewLead()+overview():''}${view==='Invoice'?invoicePage():ledger()}
+ ${blockedCases()}${view==='Overview'?overviewLead()+overview():''}${view==='Invoice'?invoicePage():ledger()}
  <footer><span>${i('shield',15)} ${esc(state.source)} · ${num(a.rows.length)} conversations</span>${btn('help','How billing works '+i('right',14),'plain')}</footer>`
  if(view==='Overview')destroyChart=plot($('#chart'),a.rows,a.rate,v=>money(v),date,credits)
  if(view!=='Invoice')table()
+}
+function blockedCases(){
+ const ids=state.conflicts??[]
+ if(!ids.length||state.inv)return ''
+ const canRemove=state.rows.some(row=>!ids.includes(row.caseId))
+ return `<section class="sample-guide"><span class="sample-guide-icon">${i('shield',23)}</span><div>
+ <h2>${num(ids.length)} ${ids.length===1?'case is':'cases are'} already billed or reserved</h2>
+ <p>${ids.slice(0,5).map(esc).join(', ')}${ids.length>5?' and '+num(ids.length-5)+' more':''}. These cases are blocked from a new invoice.</p></div>
+ ${canRemove?btn('omit-billed','Keep new cases only','primary'):btn('import','Import another batch','primary')}</section>`
 }
 function overviewLead(){
  if(state.source==='Sample data')return `<section class="sample-guide" aria-labelledby="sample-guide-title">
@@ -109,14 +119,23 @@ function detail(id){
  <h3>${esc(r.subject)}</h3><p>${esc(r.name)} · ${r.caseId} · ${date(r.time)}, ${r.time.slice(11,16)} UTC</p>
  <div class="box"><h4>${i('spark')} Resolution evidence</h4>
  ${pair('Backend action',r.success?esc(r.action):'Not completed')}${pair('Human handoff',r.handoff?'Yes':'No')}
- <label for="reply">Customer’s final reply</label><textarea id="reply" maxlength="240" ${state.inv?'readonly':''}>${esc(r.reply)}</textarea>
- <div id="score">${modelText(r.model)}</div>${!state.inv?btn('edit:'+id,'Re-evaluate reply '+i('retry'),'wide'):''}</div>
- <div class="box"><h4>${i('shield')} Billing decision</h4><p>${reasons[s]}</p>
+ ${r.source?sourceEvidence(r.source):`<label for="reply">Customer’s final reply</label><textarea id="reply" maxlength="240" ${state.inv?'readonly':''}>${esc(r.reply)}</textarea>
+ <div id="score">${modelText(r.model)}</div>${!state.inv?btn('edit:'+id,'Re-evaluate reply '+i('retry'),'wide'):''}`}</div>
+ <div class="box"><h4>${i('shield')} Billing decision</h4><p>${s==='review'&&r.source?.reopenedAt?'The source ticket reopened. This case is excluded from a new invoice.':reasons[s]}</p>
  ${r.prior?btn('row:'+r.prior,'Open original #'+r.prior+i('right'),'plain'):''}
  ${c?pair('Credit note',esc(c.id))+pair('Reversal',money(c.amount)):''}</div>
- ${paid&&requested?'<div class="box"><h4>Buyer requested a review</h4><p>The buyer reported that the problem came back.</p></div>':''}
+ ${paid&&requested?(state.inv.sourceReviews?.includes(id)?'<div class="box"><h4>Zendesk recorded a reopen</h4><p>The helpdesk audit confirms this ticket returned to an active status.</p></div>':'<div class="box"><h4>Buyer requested a review</h4><p>The buyer reported that the problem came back.</p></div>'):''}
  ${paid?btn('confirm:'+id,(requested?'Approve refund ':'Reopen & refund ')+money(a.rate),'primary wide'):btn('Invoice',(state.inv?'View invoice':'Review invoice')+' '+i('arrow'),'primary wide')}
  ${paid&&!state.inv.sim?btn('share-review:'+id,'Share buyer review link '+i('external',15),'wide'):''}`)
+}
+function sourceEvidence(source){
+ const ticket='Zendesk ticket #'+source.ticket
+ return `<h4>${source.mode==='example'?'Zendesk audit example':'Zendesk audit history'}</h4>
+ ${pair('Source ticket',source.mode==='example'?esc(ticket):`<a href="https://${esc(source.workspace)}.zendesk.com/agent/tickets/${esc(source.ticket)}" target="_blank" rel="noopener noreferrer">${esc(ticket)} ↗</a>`)}
+ ${pair('Action recorded',esc(source.actionAt??'Missing'))}
+ ${pair('Requester confirmed',esc(source.confirmedAt??'Missing'))}
+ ${pair('Ticket status',esc(source.status))}
+ ${source.reopenedAt?pair('Reopen recorded',esc(source.reopenedAt)):''}`
 }
 const modelText=m=>`<p>${m.positive?'Positive confirmation':m.blocked?'Ambiguous or negative reply':'Insufficient confirmation'} · model score ${m.score}/100</p>`
 function workspace(){
@@ -155,6 +174,7 @@ function buyerReviews(inv,eligible){
   ?pair('Case #'+esc(row),pill('credited','Credit issued'))
   :btn('row:'+row,'Review case #'+esc(row)+' '+i('arrow',15),'wide')).join('')}
  ${eligible?btn('share-review:'+eligible.id,'Share case #'+esc(eligible.id)+' with buyer '+i('external',15),'wide'):''}
+ ${state.rows[0]?.source?btn('zendesk:update','Check Zendesk for reopens '+i('retry',15),'wide'):''}
  </article>`
 }
 function invoicePage(){
@@ -177,7 +197,7 @@ function invoicePage(){
  <div class="aside"><article class="card">
  <h2>${i(paid?'shield':'card',20)} ${paid?'Payment received':inv?'Collect payment':'Issue invoice'}</h2>
  ${!inv?`<p>${online?'Send '+num(n)+' units to Stripe Billing and finalize a '+state.currency.toUpperCase()+' sandbox invoice. No email is sent.':'Preview locally without creating any Stripe objects or moving money.'}</p>
- ${btn('issue',(online?'Create Stripe invoice':'Simulate invoice')+i('arrow'),'primary wide',!n||online===null?'disabled':'')}`:paid?`
+ ${btn('issue',(online?'Create Stripe invoice':'Simulate invoice')+i('arrow'),'primary wide',!n||online===null||state.conflicts?.length?'disabled':'')}`:paid?`
  <p>${sim?'Simulated payment.':'Stripe confirmed '+money(inv.paid)+'.'} ${credits.size?credits.size+(credits.size===1?' credit issued.':' credits issued.'):'Reopen a paid case to reverse exactly one unit.'}</p>
  ${eligible?btn('confirm:'+eligible.id,'Reopen #'+eligible.id+' & refund '+money(a.rate),'wide'):''}
  ${btn('Conversations','Choose another case '+i('right'),'plain')}`:`
@@ -246,7 +266,10 @@ async function transact(op,row,silent=false){
    state.inv=await api({op,token:state.token,rows:state.rows,currency:state.currency,invoice:prev?.id,row})
   }
   save()
- }catch(e){error=e.message}
+ }catch(e){
+  error=e.message
+  if(e.cases?.length){state.conflicts=e.cases;save()}
+ }
  finally{busy=false;$('#toast').classList.remove('wait')}
  if(silent&&(error||(state.inv?.status===prev?.status&&state.inv?.metered===prev?.metered&&
   state.inv?.credits.length===prev?.credits.length&&JSON.stringify(state.inv?.reviews??[])===JSON.stringify(prev?.reviews??[])&&
@@ -260,6 +283,64 @@ async function transact(op,row,silent=false){
 }
 function newBatch(){
  modal('Start a new batch?',`<p>This replaces the current tab’s audit with fresh sample data. Existing Stripe objects remain in the sandbox. Download your current record first if needed.</p>${btn('json','Download current record','wide')}${btn('reset','Start new batch','primary wide')}`)
+}
+async function checkCases(){
+ if(!online)return
+ if(!state.token){state.token=(await api({op:'start'})).token;save()}
+ const {cases}=await api({op:'check_cases',token:state.token,rows:state.rows,currency:state.currency})
+ state.conflicts=cases
+ save()
+}
+async function imported(rows,source){
+ state={...initial(state.currency),rows,source}
+ save()
+ try{await checkCases()}catch(error){navigate('Overview');toast(error.message);return}
+ navigate('Overview')
+ toast(state.conflicts?.length?'Previously billed cases blocked':num(rows.length)+' conversations audited')
+}
+function zendeskDialog(update){
+ const source=state.rows[0]?.source
+ const mode=update?'update':'import'
+ modal(update?'Check Zendesk for reopens':'Import from Zendesk',`<p>${update?'Read the latest audit for tickets on this paid invoice. Matching reopen events go to the review queue for your approval.':'Import a ticket, successful action, requester confirmation, and reopen history from a Zendesk test workspace.'}</p>
+ ${!update||source?.mode==='example'?btn('zendesk-example:'+mode,update?'Replay example reopen':'Load Zendesk example','wide'):''}
+ ${zendeskConnection.workspace?`<div class="box zendesk-fields">
+ <p>Connected to ${esc(zendeskConnection.workspace)}.zendesk.com</p>
+ <label>Action checkbox field ID<input id="zd-action" inputmode="numeric"></label>
+ <label>Human handoff checkbox field ID<input id="zd-handoff" inputmode="numeric"></label>
+ <label>Ticket IDs, up to five<input id="zd-tickets" value="${update?esc(state.rows.map(r=>r.source.ticket).join(', ')):''}" placeholder="2701, 2702"></label></div>
+ ${btn('zendesk-read:'+mode,update?'Check ticket updates':'Read Zendesk tickets','primary wide')}`:
+ zendeskConnection.available?`<div class="box zendesk-fields"><label>Zendesk subdomain<input id="zd-workspace" maxlength="62" value="${update&&source?.mode==='live'?esc(source.workspace):''}" placeholder="your-sandbox"></label></div>
+ ${btn('zendesk-connect','Authorize on Zendesk','primary wide')}`:'<p>Connected imports become available when this deployment has an authorized Zendesk OAuth app.</p>'}`)
+}
+async function connectZendesk(){
+ busy=true
+ try{
+  const {url}=await api({op:'zendesk_connect',workspace:$('#zd-workspace').value})
+  save()
+  location.assign(url)
+ }catch(error){toast(error.message)}
+ finally{busy=false}
+}
+async function readHelpdesk(update,example){
+ busy=true
+ try{
+  if(!online)throw Error('Zendesk imports are available in the connected Stripe sandbox.')
+  let payload={op:'zendesk_example',reopened:update}
+  if(!example){
+   payload={op:'zendesk_import',actionField:$('#zd-action').value,
+    handoffField:$('#zd-handoff').value,ticketIds:$('#zd-tickets').value}
+  }
+  toast(example?'Loading Zendesk example…':'Reading Zendesk ticket audits…')
+  const {rows}=await api(payload)
+  if(update){
+   const previous=state.inv.reviews?.length??0
+   state.inv=await api({op:'source_reopen',token:state.token,rows:state.rows,sourceRows:rows,currency:state.currency,invoice:state.inv.id})
+   save()
+   navigate('Invoice')
+   toast(state.inv.reviews.length>previous?'Reopened ticket added for review':'No new reopens for this invoice')
+  }else await imported(rows,example?'Zendesk example':'Zendesk import')
+ }catch(error){toast(error.message)}
+ finally{busy=false}
 }
 document.addEventListener('click',async e=>{
  const button=e.target.closest('[data-act]')
@@ -296,9 +377,14 @@ document.addEventListener('click',async e=>{
  case 'statement':modal('Buyer statement',buyerStatement(a,state.inv,customer)+btn('statement-download','Download statement '+i('download'),'primary wide'));break
  case 'statement-download':exportData('buyer-statement.html',standaloneStatement(buyerStatement(a,state.inv,customer)),'text/html;charset=utf-8');break
  case 'json':exportData('record.json',JSON.stringify({customer,currency:state.currency,invoice:state.inv,rows:a.rows},null,2),'application/json');break
- case 'import':modal('Import conversations',`<p>Use synthetic English helpdesk data in JSON format. Download a template to see the fields. Include a unique conversation ID and a stable case ID across retries.</p>
+ case 'import':modal('Import conversations',`<p>Read Zendesk ticket audits or import synthetic test conversations from JSON. Use a stable case ID across billing runs.</p>
  <div class="box"><h4>${i('shield')} Test data only</h4><p>Up to 2,000 rows and 2 MB. The batch stays in this tab until you issue an invoice, when the server rechecks the evidence. Importing replaces this view.</p></div>
- ${btn('sample','Download sample JSON '+i('download'),'wide')}${btn('choose','Choose JSON file '+i('upload'),'primary wide')}`);break
+ ${btn('zendesk:import','Import from Zendesk '+i('arrow'),'primary wide')}${btn('sample','Download sample JSON '+i('download'),'wide')}${btn('choose','Choose JSON file '+i('upload'),'wide')}`);break
+ case 'zendesk':zendeskDialog(id==='update');break
+ case 'zendesk-example':await readHelpdesk(id==='update',true);break
+ case 'zendesk-connect':await connectZendesk();break
+ case 'zendesk-read':await readHelpdesk(id==='update',false);break
+ case 'omit-billed':await imported(state.rows.filter(row=>!state.conflicts.includes(row.caseId)),state.source);break
  case 'sample':exportData('sample.json',JSON.stringify(sample().slice(-15),null,2),'application/json');break
  case 'choose':$('#file').click();break
  case 'new':newBatch();break
@@ -318,7 +404,7 @@ $('#file').onchange=async e=>{
  try{
   if(file.size>2000000)throw Error('Please choose a file smaller than 2 MB.')
   const rows=normalize(JSON.parse(await file.text()))
-  state={...initial(state.currency),rows,source:'Imported data'};save();navigate('Overview');toast(num(rows.length)+' conversations audited')
+  await imported(rows,rows[0]?.source?'Zendesk import':'Imported data')
  }catch(e){toast(e instanceof SyntaxError?'Invalid JSON. Use the sample template.':e.message)}
 }
 drawer.onclick=e=>{if(e.target===drawer&&e.clientX<drawer.getBoundingClientRect().left)drawer.close()}
@@ -333,9 +419,18 @@ if(openDemo){
 }
 try{
  const res=await fetch('/api/billing')
- online=(await res.json()).enabled===true
+ const capabilities=await res.json()
+ online=capabilities.enabled===true
+ zendeskConnection=capabilities.zendesk??zendeskConnection
 }catch{online=false}
 render()
+if(entry.searchParams.has('zendesk')){
+ const connection=entry.searchParams.get('zendesk')
+ entry.searchParams.delete('zendesk')
+ history.replaceState(history.state,'',entry)
+ zendeskDialog(state.inv?.status==='paid'&&!!state.rows[0]?.source)
+ if(connection==='retry')toast('Zendesk authorization failed. Try connecting again.')
+}
 function sync(){
  const inv=state.inv
  if(!busy&&online&&!drawer.open&&!document.hidden&&view==='Invoice'&&inv&&!inv.sim&&

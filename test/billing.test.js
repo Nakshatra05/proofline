@@ -2,6 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {sample,audit,normalize,classify} from '../public/audit.js'
 import {service,stripeClient} from '../billing.js'
+import {caseLedger} from '../case-ledger.js'
+import {importZendesk,zendeskExample} from '../zendesk.js'
+import {authorizeZendesk,completeZendesk,zendeskSession} from '../zendesk-oauth.js'
 
 const batch=sample()
 test('fixture totals and international pricing in minor units',()=>{
@@ -35,7 +38,7 @@ test('live keys cannot initiate requests',()=>{
  assert.throws(()=>stripeClient('sk_live_example'))
  assert.throws(()=>stripeClient(''))
 })
-function fixture({interruptUsage=false}={}){
+function fixture({interruptUsage=false, options={}}={}){
  let time=1797058000000
  const notes=[],usage=[],cache=new Map()
  let invoice
@@ -77,7 +80,7 @@ function fixture({interruptUsage=false}={}){
   if(key)cache.set(key,r)
   return r
  }
- const {run}=service('test',stripe,()=>time)
+ const {run}=service('test',stripe,()=>time,options)
  return {run,calls,notes,usage,expire:()=>time+=43200001}
 }
 async function input(f){
@@ -160,4 +163,104 @@ test('an interrupted usage correction is retryable after the credit without issu
  assert.equal(complete.metered,2)
  assert.equal(f.notes.length,1)
  assert.deepEqual(f.usage,[3,-1])
+})
+
+function testStore(){
+ const parts=new Map()
+ return {
+  async read(path){
+   const record=parts.get(path)
+   return record?structuredClone(record):{entries:{},version:null}
+  },
+  async write(path,entries,version){
+   if((parts.get(path)?.version??null)!==version)return false
+   parts.set(path,{entries:structuredClone(entries),version:(version??0)+1})
+   return true
+  },
+ }
+}
+test('atomic reservations reject concurrent or later runs without reserving unrelated cases',async()=>{
+ const store=testStore(), a=caseLedger(store), b=caseLedger(store)
+ const result=await Promise.allSettled([
+  a.reserve('workspace',['one','two'],'first'),b.reserve('workspace',['two','three'],'second')
+ ])
+ assert.equal(result.filter(x=>x.status==='fulfilled').length,1)
+ const winning=result[0].status==='fulfilled'
+ const cases=winning?['one','two']:['two','three']
+ await a.complete('workspace',cases,winning?'first':'second','in_paid')
+ const fresh=caseLedger(store)
+ assert.deepEqual(await fresh.conflicts('workspace',['one','two','three'],'next'),cases)
+ await assert.rejects(fresh.reserve('workspace',cases,'later'),{status:409})
+ assert.equal(await fresh.reserve('workspace',cases,winning?'first':'second'),'in_paid')
+})
+test('a new billing session cannot invoice an already billed case, even using a different price',async()=>{
+ const ledger=caseLedger(testStore()),f=fixture({options:{ledger,workspace:'same-browser',requireLedger:true}})
+ const b=await input(f)
+ await f.run({...b,op:'issue'})
+ const second={...await input(f),currency:'eur'}
+ const checked=await f.run({...second,op:'check_cases'})
+ assert.equal(checked.cases.length,3)
+ const before=f.calls.length
+ await assert.rejects(f.run({...second,op:'issue'}),{status:409})
+ assert.equal(f.calls.length,before)
+ assert.equal((await f.run({...b,op:'issue'})).id,'in_123')
+})
+test('Zendesk example adds a verified reopen to the existing review queue before any credit',async()=>{
+ const f=fixture(),b={...await input(f),rows:zendeskExample('test')}
+ assert.deepEqual(audit(b.rows).counts,{verified:1,handoff:0,repeat:0,review:2})
+ const changed=structuredClone(b.rows)
+ changed[0].source.ticket='8001'
+ await assert.rejects(f.run({...b,rows:changed,op:'issue'}))
+ await f.run({...b,op:'issue'})
+ await f.run({...b,op:'pay'})
+ const updated=await f.run({...b,sourceRows:zendeskExample('test',true),op:'source_reopen'})
+ assert.deepEqual(updated.sourceReviews,['ZD-2701'])
+ assert.deepEqual(updated.credits,[])
+ const credited=await f.run({...b,row:'ZD-2701',op:'reopen'})
+ assert.equal(credited.credits[0].amount,125)
+ assert.deepEqual(f.usage,[1,-1])
+})
+test('the Zendesk adapter reads audit events, drops private replies, and verifies the signed evidence',async()=>{
+ const calls=[]
+ const ticket={id:8097,requester_id:73,status:'solved',updated_at:'2026-12-12T05:06:00Z',
+  custom_fields:[{id:91,value:true},{id:92,value:false}]}
+ const audits=[
+  {created_at:'2026-12-12T05:00:00Z',events:[{id:1,type:'Change',field_name:'custom_fields_91',value:'true'}]},
+  {created_at:'2026-12-12T05:02:00Z',events:[{id:2,type:'Comment',author_id:73,body:'Thanks that worked',public:true}]},
+  {created_at:'2026-12-12T05:03:00Z',events:[{id:3,type:'Comment',author_id:73,body:'still broken private reply',public:false}]},
+ ]
+ const rows=await importZendesk({actionField:'91',handoffField:'92',ticketIds:'8097'},
+  {workspace:'support-sandbox',token:'test-token'},'test',async(url,options)=>{
+  calls.push([url,options])
+  return Response.json(url.includes('/audits')?{audits}:{ticket})
+ })
+ assert.equal(calls.length,2)
+ assert.ok(calls.every(([url,options])=>url.startsWith('https://support-sandbox.zendesk.com/api/v2/tickets/8097')&&
+  options.redirect==='error'&&options.headers.Authorization==='Bearer test-token'))
+ assert.equal(audit(rows).total,125)
+ assert.doesNotMatch(JSON.stringify(rows),/private reply|agent@example|test-token/)
+ const f=fixture(),b={...await input(f),rows}
+ const modified=structuredClone(rows)
+ modified[0].source.confirmedAt='2026-12-12T05:00:00Z'
+ await assert.rejects(f.run({...b,rows:modified,op:'issue'}),{status:403})
+ assert.equal((await f.run({...b,op:'issue'})).amount,125)
+})
+test('Zendesk OAuth binds the callback to its workspace, checks state, and keeps the access token sealed',async()=>{
+ const settings={id:'sandbox-client',secret:'sandbox-secret',redirect:'https://proofline.example/api/zendesk-callback'}
+ const {url,cookie}=authorizeZendesk('support-sandbox',settings,'test')
+ const grant=new URL(url)
+ assert.equal(grant.hostname,'support-sandbox.zendesk.com')
+ assert.equal(grant.searchParams.get('scope'),'read')
+ assert.equal(grant.searchParams.get('code_challenge_method'),'S256')
+ const request={url:'/api/zendesk-callback?code=sample&state='+grant.searchParams.get('state'),headers:{cookie:cookie.split(';')[0]}}
+ await assert.rejects(completeZendesk({...request,url:request.url+'extra'},settings,'test'),{status:403})
+ const [session]=await completeZendesk(request,settings,'test',async(endpoint,options)=>{
+  assert.equal(endpoint,'https://support-sandbox.zendesk.com/oauth/tokens')
+  assert.equal(options.body.get('code'),'sample')
+  assert.ok(options.body.get('code_verifier'))
+  return Response.json({access_token:'sensitive-provider-token',expires_in:3600})
+ })
+ assert.doesNotMatch(session,/sensitive-provider-token/)
+ assert.match(session,/HttpOnly/)
+ assert.equal(zendeskSession({headers:{cookie:session.split(';')[0]}},'test').workspace,'support-sandbox')
 })

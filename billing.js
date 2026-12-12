@@ -1,10 +1,13 @@
 import {createHmac,createHash,randomUUID,timingSafeEqual} from 'node:crypto'
-import {audit,markets,rates} from './public/audit.js'
+import {audit,markets,rates,sample} from './public/audit.js'
+import {validZendeskProof} from './zendesk.js'
 const eventName='proofline_verified_v1'
 const sessionLength=12*3600000
 const sha=s=>createHash('sha256').update(s).digest('hex')
 const reviewKey=row=>'pl_review_'+sha(row).slice(0,24)
+const pendingReview=value=>value==='open'||value==='zendesk'
 const invoiceId=/^in_[A-Za-z0-9]+$/
+const demoCases=new Map(sample().map(row=>[row.id,row.caseId]))
 export class Problem extends Error{
  constructor(message,status=400){super(message);this.status=status}
 }
@@ -27,7 +30,7 @@ export function stripeClient(key){
   return obj
  }
 }
-export function service(key,call,now=Date.now){
+export function service(key,call,now=Date.now,{ledger,workspace,requireLedger=false}={}){
  const sign=(value,scope='proofline-v1')=>createHmac('sha256',key).update(scope+':'+value).digest('hex')
  function start(){
   const id=randomUUID()+'.'+now()
@@ -83,7 +86,7 @@ export function service(key,call,now=Date.now){
   const notes=await issuedCredits(invoice)
   const credit=notes.find(note=>note.metadata?.row_hash===sha(row))
   const request=reviewKey(row)
-  if(body.op==='buyer_request'&&!credit&&invoice.metadata[request]!=='open'){
+  if(body.op==='buyer_request'&&!credit&&!pendingReview(invoice.metadata[request])){
    const requestCount=Object.keys(invoice.metadata).filter(key=>key.startsWith('pl_review_')).length
    if(requestCount>=40)throw new Problem('This invoice has reached its buyer review limit.',409)
    invoice=await call('invoices/'+invoiceRef,{['metadata['+request+']']:'open'},'buyer-'+sha(invoiceRef+'.'+row))
@@ -93,7 +96,8 @@ export function service(key,call,now=Date.now){
   const corrected=notes.filter(note=>note.amount===unitAmount&&note.metadata?.row_hash).length
   return {
    row,currency,unitAmount,buyer:markets[currency].name,invoiceNumber:invoice.number,
-   state:credit?'credited':invoice.metadata[request]==='open'?'requested':'ready',
+   state:credit?'credited':pendingReview(invoice.metadata[request])?'requested':'ready',
+   reviewOrigin:invoice.metadata[request]==='zendesk'?'zendesk':null,
    creditAmount:credit?.amount??0,paid:invoice.amount_paid,net:invoice.amount_paid-creditedAmount,
    remaining:invoice.total/unitAmount-corrected,metered:credit?await meterTotal(invoice):null
   }
@@ -101,16 +105,35 @@ export function service(key,call,now=Date.now){
  async function run(body){
   if(body.op==='start')return {token:start()}
   if(body.op==='buyer_status'||body.op==='buyer_request')return buyerReview(body)
-  if(!['issue','pay','reopen','status','review_link'].includes(body.op))throw new Problem('Unknown action.')
+  if(!['issue','pay','reopen','status','review_link','check_cases','source_reopen'].includes(body.op))throw new Problem('Unknown action.')
   const id=verify(body.token)
   let a
   try{a=audit(body.rows,body.currency)}catch(e){throw new Problem(e.message)}
-  if(!a.total)throw new Problem('At least one verified resolution is required.')
   const hash=sha(JSON.stringify([a.currency,a.rate,a.rows]))
   const ref=id+'-'+hash
+  const source=a.rows.find(row=>row.source)?.source
+  if(source&&a.rows.some(row=>row.source?.workspace!==source.workspace||row.source?.mode!==source.mode||!validZendeskProof(row,key))){
+   throw new Problem('Zendesk evidence has changed or includes multiple workspaces. Import the tickets again.',403)
+  }
+  const demo=!source&&a.rows.length===demoCases.size&&a.rows.every(row=>demoCases.get(row.id)===row.caseId)
+  const scope=source?.mode==='live'?'zendesk:'+source.workspace:'browser:'+workspace
+  const cases=a.rows.filter(row=>row.status==='verified').map(row=>row.caseId)
+  const track=!demo&&ledger
+  const owner=sha(ref)
+  if(body.op==='check_cases'){
+   if(demo||!cases.length)return {cases:[]}
+   if(!track)throw new Problem('The durable case ledger is unavailable. Try again before billing.',503)
+   return {cases:await ledger.conflicts(scope,cases,owner)}
+  }
+  if(!a.total)throw new Problem('At least one verified resolution is required.')
   const post=(path,params,action)=>call(path,params,ref+'-'+action)
   let invoice
   if(body.op==='issue'){
+   if(!demo&&requireLedger&&!track)throw new Problem('The durable case ledger is unavailable. Try again before billing.',503)
+   const prior=track&&await ledger.reserve(scope,cases,owner)
+   if(prior){
+    invoice=await call('invoices/'+prior)
+   }else{
    const m=await meter()
    const b=markets[a.currency]
    const customer=await post('customers',{name:b.name,email:'billing@proofline.example','metadata[proofline_run]':id,
@@ -127,11 +150,13 @@ export function service(key,call,now=Date.now){
    await record(customer.id,a.counts.verified,ref)
    await post('invoices/'+draft.id+'/finalize',{auto_advance:false},'final')
    invoice=await call('invoices/'+draft.id)
+   }
   }else{
    if(!invoiceId.test(body.invoice))throw new Problem('Invalid invoice.')
    invoice=await call('invoices/'+body.invoice)
   }
   if(invoice.metadata?.proofline_run!==id||invoice.metadata.audit_sha256!==hash||invoice.total!==a.total||invoice.currency!==a.currency)throw new Problem('Invoice does not match the signed session and usage.',403)
+  if(body.op==='issue'&&track)await ledger.complete(scope,cases,owner,invoice.id)
   if(body.op==='review_link'){
    if(invoice.status!=='paid'||invoice.amount_paid!==a.total)throw new Problem('Pay the invoice before sharing a case for review.')
    if(!a.rows.some(row=>row.id===body.row&&row.status==='verified'))throw new Problem('Only verified resolutions can be shared.')
@@ -144,6 +169,23 @@ export function service(key,call,now=Date.now){
    invoice=await post('invoices/'+invoice.id+'/pay',{payment_method:method.id},'pay')
   }
   let notes=await issuedCredits(invoice)
+  if(body.op==='source_reopen'){
+   if(!source||invoice.status!=='paid'||invoice.amount_paid!==a.total)throw new Problem('A paid Zendesk invoice is required.')
+   let updates
+   try{updates=audit(body.sourceRows,body.currency).rows}catch{throw new Problem('Import the latest Zendesk evidence again.')}
+   if(updates.some(row=>row.source?.workspace!==source.workspace||row.source?.mode!==source.mode||!validZendeskProof(row,key))){
+    throw new Problem('The update does not match the Zendesk workspace on this invoice.',403)
+   }
+   const candidates=updates.filter(update=>a.rows.some(row=>row.id===update.id&&row.status==='verified'&&
+    update.source.reopenedAt&&row.source.confirmedAt&&update.source.reopenedAt>row.source.confirmedAt)&&
+    !pendingReview(invoice.metadata[reviewKey(update.id)])&&!notes.some(note=>note.metadata?.row_hash===sha(update.id)))
+   const requestCount=Object.keys(invoice.metadata).filter(name=>name.startsWith('pl_review_')).length
+   if(requestCount+candidates.length>40)throw new Problem('This invoice has reached its review limit.',409)
+   if(candidates.length){
+    const fields=Object.fromEntries(candidates.map(row=>['metadata['+reviewKey(row.id)+']','zendesk']))
+    invoice=await post('invoices/'+invoice.id,fields,'source-review-'+sha(JSON.stringify(fields)))
+   }
+  }
   if(body.op==='reopen'){
    if(invoice.status!=='paid'||invoice.amount_paid!==a.total)throw new Problem('Pay the invoice before reopening a case.')
    if(!a.rows.some(r=>r.id===body.row&&r.status==='verified'))throw new Problem('Only verified resolutions can be credited.')
@@ -180,7 +222,8 @@ export function service(key,call,now=Date.now){
   const ids=new Map(a.rows.map(r=>[sha(r.id),r.id]))
   return {id:invoice.id,number:invoice.number,status:invoice.status,customer:invoice.customer,meter:invoice.metadata.meter,
    event:sha(ref).slice(0,32),hash,settlement,metered,amount:invoice.total,paid:invoice.amount_paid,url:invoice.hosted_invoice_url,pdf:invoice.invoice_pdf,
-   reviews:a.rows.filter(r=>r.status==='verified'&&invoice.metadata[reviewKey(r.id)]==='open').map(r=>r.id),
+   reviews:a.rows.filter(r=>r.status==='verified'&&pendingReview(invoice.metadata[reviewKey(r.id)])).map(r=>r.id),
+   sourceReviews:a.rows.filter(r=>r.status==='verified'&&invoice.metadata[reviewKey(r.id)]==='zendesk').map(r=>r.id),
    credits:notes.map(c=>({id:c.id,row:ids.get(c.metadata?.row_hash),amount:c.amount,refund:c.refunds?.[0]?.refund,
     pdf:c.pdf,usageRecorded:!!c.metadata?.proofline_meter_event}))}
  }

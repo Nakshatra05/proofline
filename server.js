@@ -1,9 +1,11 @@
 import {createServer} from 'node:http'
 import {readFile} from 'node:fs/promises'
 import handler from './api/billing.js'
+import zendeskCallback from './api/zendesk-callback.js'
 createServer(async(req,res)=>{
  const path=new URL(req.url,'http://localhost').pathname
  if(path==='/api/billing')return handler(req,res)
+ if(path==='/api/zendesk-callback')return zendeskCallback(req,res)
  const file=path==='/'?'/index.html':path==='/app'?'/app.html':path==='/review'?'/review.html':path
  const type={js:'text/javascript',html:'text/html',css:'text/css',svg:'image/svg+xml',json:'application/json',woff2:'font/woff2'}[file.split('.').pop()]
  if(type&&/^\/[a-z0-9-]+\.[a-z0-9]+$/.test(file)){

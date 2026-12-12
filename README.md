@@ -23,6 +23,8 @@ The sample also includes a UK buyer at £1.00 per verified resolution and a Germ
 
 ## Run the demo in the browser
 
+For a quick look, choose **Try as buyer** on the landing page. The preview shows a paid case, a reopened issue, and the approved credit. It uses a fixed example and sends no Stripe requests.
+
 1. Open the landing page. Compare USD, GBP, and EUR in the interactive invoice and toggle **Simulate a reopened case**. The preview changes both the credit amount and the remaining billable resolutions.
 2. Choose **Open sample case** to inspect #8454 under the selected contract. In the ledger, #8451 shows a duplicate and #8450 shows an uncertain reply.
 3. Choose **Review invoice**, then **Create Stripe invoice**. Confirm that the app shows a Stripe sandbox invoice, its payment action, and the hosted invoice link.
@@ -61,6 +63,22 @@ flowchart LR
 - [api/billing.js](api/billing.js) handles HTTP requests. [billing.js](billing.js) signs short-lived sessions, binds invoices to the original audit, and calls Stripe using per-operation idempotency keys.
 - [public/app.js](public/app.js) powers the ledger, invoice screen, and reconciliation. [public/statement.js](public/statement.js) generates the buyer statement preview and HTML export.
 - [public/index.html](public/index.html) presents the product walkthrough and interactive sample invoice. [public/scene.js](public/scene.js) renders the 3D billing machine in Canvas.
+- [zendesk.js](zendesk.js) reads Zendesk tickets and audit events. [zendesk-oauth.js](zendesk-oauth.js) handles read-only authorization. Imported evidence is signed so changes to the source record can't silently alter the bill.
+- [case-ledger.js](case-ledger.js) uses conditional writes to private Vercel Blob storage to reserve imported cases before invoicing. The ledger stores case hashes, a reservation identifier, and the invoice ID.
+
+## Import from Zendesk
+
+Choose **Import usage → Import from Zendesk → Load Zendesk example** to explore three sample ticket histories. Ticket #2701 has a recorded action and requester confirmation. Ticket #2702 reopened before billing. Ticket #2703 lacks confirmation. After paying the example invoice, choose **Check Zendesk for reopens → Replay example reopen** to flag #2701 for vendor approval.
+
+To connect a Zendesk test workspace, configure an approved Zendesk OAuth client with the `read` scope and the `/api/zendesk-callback` URL for your deployment. Set `ZENDESK_CLIENT_ID`, `ZENDESK_CLIENT_SECRET`, and `ZENDESK_REDIRECT_URI` on the server. Then choose **Authorize on Zendesk** and supply up to five ticket IDs and the IDs of two checkbox fields. Have your support workflow set one field when the action succeeds and the other when a human agent takes over. Proofline reads the audit history and matches confirmation to a public reply from the ticket requester. It keeps verification results and source references in the batch.
+
+[Zendesk ticket audits](https://developer.zendesk.com/api-reference/ticketing/tickets/ticket_audits/) · [Zendesk OAuth setup](https://developer.zendesk.com/documentation/authentication/api-tokens-to-oauth/)
+
+## Prevent repeat charges
+
+Imported batches are checked before Stripe invoice creation. Reimporting an already billed case in a new run flags it in the ledger and blocks the invoice. For connected Zendesk imports, the record is scoped to the source workspace and ticket ID. For manually uploaded JSON and the Zendesk example, it is scoped to the browser workspace. Use **Keep new cases only** to remove conflicts from a mixed batch.
+
+The original billing session can retry its reservation if a Stripe request fails. An approved refund keeps the case in the billing history. Configure a private Vercel Blob store through `BLOB_READ_WRITE_TOKEN` to issue imported batches in the Stripe sandbox. The bundled sample invoice remains repeatable.
 
 ## Run locally
 
@@ -99,4 +117,4 @@ The app accepts a JSON array of up to 2,000 synthetic records and 2 MB. Use a un
 
 ## Sandbox scope
 
-Proofline’s demo uses an illustrative English reply classifier and browser-tab storage. It supports the bundled sample and synthetic JSON imports. The audit compares the data used for a particular invoice with its recorded fingerprint. Real support deployments would require authenticated organizations, durable case history, trusted source events, and validation on representative support conversations.
+Proofline uses an illustrative English reply classifier and browser-tab storage for in-progress conversations. The invoice audit compares the data used for billing with its recorded fingerprint. Before billing real customers, validate on representative conversations and configure authenticated provider and buyer accounts.

@@ -1,6 +1,7 @@
 import { api } from './billing-client.js'
 
 const review = location.hash.slice(1)
+const example = !review && new URLSearchParams(location.search).get('example') === '1'
 const $ = id => document.getElementById(id)
 const report = $('report')
 const refresh = $('refresh-review')
@@ -23,7 +24,7 @@ function render(data) {
 
   $('review-case').hidden = false
   $('meter-row').hidden = !credited
-  report.hidden = data.state !== 'ready'
+  report.hidden = example ? credited : data.state !== 'ready'
   write('buyer-name', data.buyer)
   write('case-name', 'Support case #' + data.row)
   write('invoice-name', 'Invoice ' + (data.invoiceNumber || 'record') + ' · ' + data.currency.toUpperCase())
@@ -32,12 +33,14 @@ function render(data) {
   write('credit', money(data.creditAmount ? -data.creditAmount : 0))
   write('net', money(data.net))
   write('usage', data.metered === data.remaining ? count.format(data.remaining) + ' units matched' : 'Awaiting reconciliation')
-  write('review-status', credited ? 'Credit issued by the vendor.' : requested ? 'Request sent to the vendor.' : 'Paid invoice case')
+  write('review-status', credited ? (example ? 'Example credit issued.' : 'Credit issued by the vendor.') : requested
+    ? (example ? 'Example request awaiting approval.' : data.reviewOrigin === 'zendesk' ? 'Helpdesk update awaiting vendor review.' : 'Request sent to the vendor.')
+    : 'Paid invoice case')
   write('report-title', credited ? 'This case was credited' : requested ? 'Waiting for vendor review' : 'Did the problem come back?')
   write('report-text', credited
-    ? 'The vendor issued a ' + money(data.creditAmount) + ' credit through Stripe.'
-    : requested ? 'The vendor can review the request and approve a refund.'
-      : 'Send this case to the vendor for refund review.')
+    ? (example ? 'The example shows a ' + money(data.creditAmount) + ' Stripe credit.' : 'The vendor issued a ' + money(data.creditAmount) + ' credit through Stripe.')
+    : requested ? (example ? 'Preview what happens after the provider approves the refund.' : 'The vendor can review the request and approve a refund.')
+      : (example ? 'See what the buyer sees when a problem returns.' : 'Send this case to the vendor for refund review.'))
 }
 
 async function check(op = 'buyer_status') {
@@ -57,7 +60,24 @@ async function check(op = 'buyer_status') {
   }
 }
 
-if (review) {
+if (example) {
+  const sample = { buyer: 'Northstar Supply', currency: 'usd', row: '8454', invoiceNumber: 'Example',
+    unitAmount: 125, paid: 122000, net: 122000, remaining: 976, metered: 976, creditAmount: 0, state: 'ready' }
+  write('review-mode', 'Buyer preview')
+  $('preview-note').hidden = false
+  function show(data) {
+    render(data)
+    write('report', data.state === 'ready' ? 'Preview reopened case' : 'Preview approved refund')
+  }
+  show(sample)
+  report.addEventListener('click', () => {
+    if (current.state === 'ready') show({ ...sample, state: 'requested' })
+    else show({ ...sample, state: 'credited', creditAmount: 125, net: 121875, remaining: 975, metered: 975 })
+  })
+  refresh.hidden = false
+  write('refresh-review', 'Restart example')
+  refresh.addEventListener('click', () => show(sample))
+} else if (review) {
   refresh.hidden = false
   report.addEventListener('click', () => check('buyer_request'))
   refresh.addEventListener('click', () => check())

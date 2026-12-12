@@ -1,9 +1,19 @@
 {
-  "name":"proofline-billing",
-  "version":"1.0.0",
-  "private":true,
-  "type":"module",
-  "engines":{"node":">=22"},
-  "dependencies":{"@fontsource-variable/dm-sans":"5.2.6","@fontsource-variable/space-grotesk":"5.2.5"},
-  "scripts":{"start":"node server.js","test":"node --test test/*.test.js","build":"node fonts.js"}
+  "name": "proofline-billing",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "5.2.6",
+    "@fontsource-variable/space-grotesk": "5.2.5",
+    "@vercel/blob": "2.9.0"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js",
+    "build": "node fonts.js"
+  }
 }

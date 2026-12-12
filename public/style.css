@@ -172,3 +172,14 @@ footer{font-size:11px;flex-wrap:wrap;gap:8px}.bill,.aside .card,.inside{padding:
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 .explain{display:flex;gap:8px;align-items:center;font-size:13px;color:#586580;margin:-5px 0 19px}.explain>svg{color:var(--blue)}.explain button{gap:3px;font-size:13px;margin-left:3px}.meter{background:#f6f8fe;border-radius:12px;margin-top:16px;padding:14px}.meter .pair{font-size:13px;margin:6px 0}.meter h4{font-size:14px}.meter .pill{margin-top:6px}.meter button{font-size:13px;min-height:36px}.tr .topic{overflow:hidden}
 @media(max-width:740px){.explain{font-size:12px;align-items:flex-start}.explain button{display:none}.explain>svg{margin-top:2px}}
+
+.statement-body { margin-bottom:18px }
+.statement-body header { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px 12px; background:none; border:0; font-size:13px }
+.statement-body header strong { padding:3px 8px; border:1px solid var(--ink); border-radius:5px; background:var(--acid) }
+.statement-body h2 { margin-top:12px; font-size:22px }
+.statement-body h3 { margin:18px 0 6px; font-size:17px }
+.statement-body dl { margin:0 }
+.statement-body dl div { display:flex; justify-content:space-between; gap:12px; padding:6px 0; border-top:1px solid var(--line) }
+.statement-body dl div:last-child { font-weight:750 }
+.statement-body dd { margin:0; font-variant-numeric:tabular-nums; text-align:right; white-space:nowrap }
+.statement-body .statement-note { margin-top:16px; font-size:13px }

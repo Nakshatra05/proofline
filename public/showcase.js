@@ -3,7 +3,7 @@ import { audit, markets, rates, sample } from './audit.js'
 const preview = document.querySelector('#receipt-preview')
 const { rows, counts } = audit(sample())
 const fields = Object.fromEntries(
-  ['buyer', 'total', 'excluded', 'units-label', 'verified', 'paid', 'credit', 'net']
+  ['buyer', 'total', 'excluded', 'units-label', 'verified', 'paid', 'credit', 'remaining', 'net']
     .map(name => [name, document.getElementById('receipt-' + name)])
 )
 const openSample = document.querySelector('#open-sample')
@@ -13,7 +13,8 @@ function updateReceipt() {
   const currency = preview.elements.currency.value
   const rate = rates[currency]
   const amount = counts.verified * rate
-  const credit = preview.elements.reopened.checked ? -rate : 0
+  const reopened = preview.elements.reopened.checked
+  const credit = reopened ? -rate : 0
   const format = new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency,
@@ -27,6 +28,7 @@ function updateReceipt() {
   fields.verified.textContent = number.format(counts.verified)
   fields.paid.textContent = money(amount)
   fields.credit.textContent = money(credit)
+  fields.remaining.textContent = number.format(counts.verified - Number(reopened))
   fields.net.value = money(amount + credit)
   openSample.href = '/app?demo=' + currency
 }

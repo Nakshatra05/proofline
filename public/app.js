@@ -1,6 +1,7 @@
 import {sample,normalize,audit,labels,reasons,markets,rates,classify} from './audit.js'
 import {plot,ring,colors} from './charts.js'
 import {icon as i} from './icons.js'
+import {buyerStatement,standaloneStatement} from './statement.js'
 const $=s=>document.querySelector(s)
 const drawer=$('#drawer')
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
@@ -151,7 +152,7 @@ function invoicePage(){
  <hr>${pair(num(n)+' verified resolutions',money(a.total))}
  ${inv?.credits.map(c=>pair('Credit · #'+esc(c.row),'−'+money(c.amount))).join('')||''}</div>
  <div class="row total">${paid?'Net billed':'Amount due'}<strong>${money(net)}</strong></div>
- <div class="links">${btn('csv','Usage CSV '+i('download',15),'plain')}${inv?link(inv.pdf,'Invoice PDF')+btn('json','Audit record '+i('download',15),'plain'):btn('workspace','Change contract '+i('right',15),'plain')}</div>
+ <div class="links">${btn('statement','Buyer statement '+i('book',15),'plain')}${btn('csv','Usage CSV '+i('download',15),'plain')}${inv?link(inv.pdf,'Invoice PDF')+btn('json','Audit record '+i('download',15),'plain'):btn('workspace','Change contract '+i('right',15),'plain')}</div>
  ${inv?.credits.map(c=>`<p>${link(c.pdf,'Credit note')||'Credit note'} · ${esc(c.id)}<br>${esc(c.refund||'')}</p>`).join('')||''}
  </article>
  <div class="aside"><article class="card">
@@ -249,6 +250,8 @@ document.addEventListener('click',async e=>{
  case 'clear':query=filter='';page=0;render();break
  case 'prev':case 'next':page+=act==='prev'?-1:1;table();break
  case 'csv':csv();break
+ case 'statement':modal('Buyer statement',buyerStatement(a,state.inv,customer)+btn('statement-download','Download statement '+i('download'),'primary wide'));break
+ case 'statement-download':exportData('buyer-statement.html',standaloneStatement(buyerStatement(a,state.inv,customer)),'text/html;charset=utf-8');break
  case 'json':exportData('record.json',JSON.stringify({customer,currency:state.currency,invoice:state.inv,rows:a.rows},null,2),'application/json');break
  case 'import':modal('Import conversations',`<p>Use synthetic English helpdesk data in JSON format. Download a template to see the fields. Include a unique conversation ID and a stable case ID across retries.</p>
  <div class="box"><h4>${i('shield')} Test data only</h4><p>Up to 2,000 rows and 2 MB. The batch stays in this tab until you issue an invoice, when the server rechecks the evidence. Importing replaces this view.</p></div>
